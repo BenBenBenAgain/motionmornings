@@ -3063,32 +3063,46 @@ const KIDS = (() => {
       X.save(); X.translate(540, 1100); X.rotate(lean); X.translate(-540, -1100);
       const r = planeRow(c, t, {
         view: (wx, wy) => { const g = wy + 60 + 300 * up; rect(wx - 90, g, 180, 300, [0.55, 0.72, 0.5]); for (let i = 0; i < 4; i++) rect(wx - 90 + ((i * 50 + t * 160 * (1 - up * 0.7)) % 200) - 20, g + 20, 26, 10, [0.9, 0.88, 0.8]); cloud(wx - 60, wy - 60 + 30 * up, 0.5, 0.9); },
-        kidArms: (kx, ky, sk) => { const [hx, hy, hw] = kidHeadAt(outOfChair(KID(c)), kx, ky, 1.25); return { armL: [0.25, 0.3], armR: reach(kx, ky, sk, 1, 1, hx + hw * 0.4, hy + hw * 1.1, -1) }; },
+        kidArms: (kx, ky, sk) => ({ armL: reach(kx, ky, sk, 1, -1, kx - 26 * sk, ky - 300 * sk, -1), armR: reach(kx, ky, sk, 1, 1, kx + 26 * sk, ky - 300 * sk, -1) }),
         adultArms: { armR: [0.2, 0.3], armL: [0.2, 0.3] },
         extra: (kx, ky, sk, k) => {
           const [hx, hy, hw] = kidHeadAt(k, kx, ky, 1.25);
-          X.save(); X.translate(hx + hw * 0.5, hy + hw * 0.75); X.rotate(-0.5); rr(-14, -60, 28, 66, 10); fill([0.7, 0.86, 0.95]); rr(-14, -30, 28, 36, 8); fill([0.47, 0.7, 0.83]); rr(-8, -74, 16, 16, 4); fill(CORAL); X.restore();
+          // a water bottle held in both hands in the lap, ready for a sip
+          const bx = kx, by = ky - 300 * sk; rr(bx - 22 * sk, by - 70 * sk, 44 * sk, 96 * sk, 14 * sk); fill([0.7, 0.86, 0.95]); rr(bx - 22 * sk, by - 20 * sk, 44 * sk, 46 * sk, 12 * sk); fill([0.47, 0.7, 0.83]); rr(bx - 13 * sk, by - 90 * sk, 26 * sk, 24 * sk, 6 * sk); fill(CORAL);
+          [-1, 1].forEach(sd => { circ(bx + sd * 26 * sk, by, 15 * sk); fill(k.skin); });
           if (t > 1.5) [-1, 1].forEach(sd => { const q = ((t - 1.5) * 0.8 + (sd > 0 ? 0.5 : 0)) % 1; circ(hx + sd * (hw + 14 + 30 * q), hy, 8 + 18 * q); X.lineWidth = 4; X.strokeStyle = css([0.47, 0.7, 0.83], 0.7 * (1 - q)); X.stroke(); });
         } });
       X.restore();
       return { adult: r.adult, child: r.child };
     } },
     plane_window: { label: 'Looking out the window', fn(c, t) {
-      rect(0, 0, W, H, [0.95, 0.94, 0.91]); rr(-20, 160, W + 40, 260, 40); fill([0.97, 0.97, 0.96]); line([[0, 400], [W, 400]], 6, [0.82, 0.82, 0.8]);
-      const wx = 340, wy = 900, ww = 440, wh = 600;
-      X.save(); rr(wx - ww / 2, wy - wh / 2, ww, wh, 200); X.clip();
-      rect(wx - ww / 2, wy - wh / 2, ww, wh, SKY());
-      const fy = wy + 120; rect(wx - ww / 2, fy, ww, 400, [0.55, 0.72, 0.5]);
-      for (let i = 0; i < 8; i++) { const fx = wx - ww / 2 + ((i * 130 - t * 30) % 1040 + 1040) % 1040 - 200; rr(fx, fy + 30 + (i % 3) * 70, 110, 50, 8); fill(i % 2 ? [0.72, 0.8, 0.5] : [0.85, 0.78, 0.5]); }
-      for (let i = 0; i < 4; i++) { const cx = wx + 300 - ((t * 60 + i * 220) % 900); cloud(cx, wy - 180 + i * 70, 0.7 + 0.15 * (i % 2), 0.95); }
-      X.restore();
-      rr(wx - ww / 2, wy - wh / 2, ww, wh, 200); X.lineWidth = 34; X.strokeStyle = css([0.86, 0.86, 0.84]); X.stroke();
-      rect(0, 1700, W, H - 1700, [0.3, 0.34, 0.44]);
-      const k = outOfChair(KID(c)), zs = 1.5, sk = ks(k, zs), seatY = 1560, kx = 790, ky = seatY + 262 * sk;
-      planeSeat(kx, seatY, 360);
-      seatKid(k, kx, seatY, t, { s: zs, armL: reach(kx, ky, sk, 1, -1, kx - 230 * sk, ky - 400 * sk + 8 * Math.sin(t * 2), 1), armR: [0.25, 0.3] });
-      seatbelt(kx, seatY - 40 * sk, sk, 1);
-      return { adult: [960, 1000], child: kidTop(k, kx, ky, zs) };
+      // outside the plane, high in the sky: the child and the grown-up look out of two windows as the clouds go by
+      rect(0, 0, W, H, SKY());
+      for (let i = 0; i < 5; i++) { const cx = ((W + 400) - ((t * 90 + i * 330) % (W + 700))), cy = 260 + (i % 3) * 170; cloud(cx, cy, 0.9 + 0.2 * (i % 2), 0.9); }
+      const top = 640, bot = 1500;
+      X.beginPath(); X.moveTo(-20, top + 60); X.quadraticCurveTo(540, top - 40, W + 20, top + 60); X.lineTo(W + 20, bot - 60); X.quadraticCurveTo(540, bot + 40, -20, bot - 60); X.closePath(); fill([1, 1, 1]);
+      rect(0, bot - 210, W, 40, CORAL); rect(0, bot - 160, W, 14, [0.36, 0.62, 0.78]);
+      const k = outOfChair(KID(c)), ad = outOfChair(AD(c)), wy = 1010, ww = 280, wh = 380, wins = [[330, 'child'], [760, 'adult']];
+      const heads = {};
+      wins.forEach(([wx, who]) => {
+        X.save(); rr(wx - ww / 2, wy - wh / 2, ww, wh, 120); X.clip();
+        rect(wx - ww / 2, wy - wh / 2, ww, wh, [0.93, 0.91, 0.86]); rr(wx - ww / 2 + 10, wy + 40, ww - 20, wh, 30); fill(SEAT);
+        if (who === 'child') {
+          const zs = 1.7, sk = ks(k, zs), hs = kidHead(k), ky = wy - 10 + sk * (470 + 32 * hs);
+          drawKid(k, wx, ky, t, { s: zs, armL: [0.2, 0.1], armR: wave(t) });
+          heads.child = [wx, wy - wh / 2 - 10];
+        } else {
+          const s = 1.15, py = wy - 10 + 505 * s;
+          person(wx, py, s, ad, t, { armL: [0.2, 0.1], armR: [0.2, 0.1] });
+          heads.adult = [wx, wy - wh / 2 - 10];
+        }
+        X.restore();
+        rr(wx - ww / 2, wy - wh / 2, ww, wh, 120); X.lineWidth = 26; X.strokeStyle = css([0.86, 0.87, 0.9]); X.stroke();
+        X.save(); X.globalAlpha = 0.25; X.beginPath(); X.moveTo(wx - ww / 2 + 30, wy - wh / 2 + 60); X.lineTo(wx - ww / 2 + 90, wy - wh / 2 + 30); X.lineTo(wx - ww / 2 + 30, wy + 80); X.closePath(); fill([1, 1, 1]); X.restore();
+      });
+      [[-120], [1180]].forEach(([wx]) => { rr(wx - ww / 2, wy - wh / 2, ww, wh, 120); fill([0.3, 0.5, 0.66]); X.lineWidth = 26; X.strokeStyle = css([0.86, 0.87, 0.9]); X.stroke(); });
+      for (let i = 0; i < 2; i++) { const cx = (W + 600) - ((t * 160 + i * 700) % (W + 1100)); cloud(cx, 1700 + i * 80, 1.3, 0.85); }
+      return heads;
     } },
     plane_land: { label: 'Landing, bump!', fn(c, t, p) {
       rect(0, 0, W, 1500, SKY());
