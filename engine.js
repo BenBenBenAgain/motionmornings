@@ -1069,6 +1069,8 @@ function guitar(x, y, ang) {
 }
 function playGuitar(c, t, px, py, s, gx, gy) {
   const L = ME(c), a = -0.55, ca = Math.cos(a), sa = Math.sin(a), st = Math.sin(t * 9);
+  // in a wheelchair the person sits 92 lower, so the guitar sits lower too and stays below the face
+  if (L.chair) gy += 92 * s;
   const neck = [gx + 175 * ca, gy + 175 * sa], strum = [gx - 40 * ca - 26 * st * sa, gy - 40 * sa + 26 * st * ca];
   const aR = armsTo(px, py, s, L, neck[0], neck[1], true), aL = armsTo(px, py, s, L, strum[0], strum[1]);
   person(px, py, s, L, t, { armL: aL.armL, armR: aR.armR });
