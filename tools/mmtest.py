@@ -99,7 +99,7 @@ def wording_check():
         for i, line in enumerate(txt.splitlines(), 1):
             if '\u2014' in line and '[\u2014' not in line:  # a regex that strips em dashes is fine
                 probs.append(f'{f}:{i}: em dash')
-            if f in ('kids.html', 'kids.js') and re.search(r'your child\b', line, re.I) and not line.strip().startswith('//'):
+            if f in ('index.html', 'kids.html', 'kids.js') and re.search(r'your child\b', line, re.I) and not line.strip().startswith('//'):
                 probs.append(f'{f}:{i}: "your child" (keep kids wording generic)')
     return probs
 
