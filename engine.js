@@ -674,7 +674,10 @@ const DEFAULT_KID = { age: 'kid', status: 'have', hair: 'short', hairCol: '#6B4A
 const kidsOf = cfg => (cfg.kids || []).filter(k => k.age !== 'baby');
 const babiesOf = cfg => (cfg.kids || []).filter(k => k.age === 'baby');
 const kidLook = k => Object.assign({ body: 'f', facial: 'none', inner: '#FFFFFF', grey: false }, DEFAULT_KID, k);
-const kidScale = k => k.age === 'teen' ? 0.8 : k.age === 'little' ? 0.46 : 0.6, kidHead = k => k.age === 'teen' ? 1.1 : k.age === 'little' ? 1.45 : 1.35;
+// with a birthday set, a child gets a little taller each year instead of in three jumps
+const KID_GROW = [[2, 0.42, 1.48], [4, 0.46, 1.45], [6, 0.53, 1.41], [8, 0.6, 1.35], [11, 0.7, 1.24], [13, 0.79, 1.12], [16, 0.83, 1.08]];
+function kidGrow(y, i) { y = Math.max(2, Math.min(16, y)); const n = KID_GROW.findIndex(g => g[0] >= y), b = KID_GROW[n], a = KID_GROW[Math.max(0, n - 1)]; return a === b ? b[i] : a[i] + (b[i] - a[i]) * (y - a[0]) / (b[0] - a[0]); }
+const kidScale = k => k.grow && k.years ? kidGrow(k.years, 1) : k.age === 'teen' ? 0.8 : k.age === 'little' ? 0.46 : 0.6, kidHead = k => k.grow && k.years ? kidGrow(k.years, 2) : k.age === 'teen' ? 1.1 : k.age === 'little' ? 1.45 : 1.35;
 // an ear-length kid's cut: a soft fringe and pieces over the ears, drawn over the basic crop
 function kidMop(x, y, s, flip, hs, hairCol, hat) {
   if (hat === 'scarf') return;
@@ -691,6 +694,16 @@ function topPrint(x, y, s, text, col) {
   if (!text) return;
   X.save(); X.font = `700 ${Math.round((text.length > 2 ? 60 : 78) * s)}px Poppins, sans-serif`; X.textAlign = 'center';
   X.fillStyle = css(C(col || '#8CDB80')); X.fillText(String(text).slice(0, 4), x, y - 318 * s); X.restore();
+}
+// or a simple picture on it: a star, a heart, a rainbow or a flower
+function topPic(x, y, r, pic, col) {
+  const c = C(col || '#F2C46F');
+  X.save(); X.translate(x, y); X.beginPath();
+  if (pic === 'heart') { X.moveTo(0, r * 0.9); X.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.8, -r * 1.2, 0, -r * 0.45); X.bezierCurveTo(r * 0.8, -r * 1.2, r * 1.5, -r * 0.1, 0, r * 0.9); fill(c); }
+  else if (pic === 'rainbow') [[1, [0.88, 0.48, 0.4]], [0.74, [0.95, 0.74, 0.42]], [0.48, [0.44, 0.7, 0.85]]].forEach(([k, rc]) => { X.beginPath(); X.arc(0, r * 0.5, r * k, PI, 2 * PI); X.lineWidth = r * 0.25; X.lineCap = 'butt'; X.strokeStyle = css(rc); X.stroke(); });
+  else if (pic === 'flower') { for (let i = 0; i < 5; i++) { const a = -PI / 2 + i * 2 * PI / 5; circ(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.42); fill(c); } circ(0, 0, r * 0.32); fill([1, 0.98, 0.92]); }
+  else { for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, q = i % 2 ? r * 0.46 : r; X.lineTo(Math.cos(a) * q, Math.sin(a) * q); } X.closePath(); fill(c); }
+  X.restore();
 }
 // simple tattoo shapes that still read at film size: a wave line, dots, a little flower or star
 const inkCols = ink => ink === 'colour' ? [[0.15, 0.5, 0.52], [0.86, 0.42, 0.36], [0.93, 0.68, 0.26]] : [[0.17, 0.19, 0.27], [0.17, 0.19, 0.27], [0.17, 0.19, 0.27]];
@@ -710,7 +723,7 @@ function drawKid(k, x, y, t, o = {}) {
   const s = kidScale(k) * (o.s || 1), L = kidLook(k), mop = L.hair === 'mop';
   const h = person(x, y, s, mop ? Object.assign({}, L, { hair: 'shaggy' }) : L, t, Object.assign({ head: kidHead(k) }, o));
   if (mop) kidMop(x, y - h.bob, s, o.flip || 1, kidHead(k), L.hairCol, HATS_OFF ? false : L.hat);
-  if (L.print) topPrint(x, y - h.bob, s, L.print, L.printCol);
+  if (L.pic) topPic(x, y - h.bob - 340 * s, 40 * s, L.pic, L.picCol); else if (L.print) topPrint(x, y - h.bob, s, L.print, L.printCol);
   return h;
 }
 // a little swaddled baby: wrapped snugly in their blanket with a hood, a tuft of hair, rosy cheeks and a tiny hand peeking out
@@ -2080,7 +2093,10 @@ const KIDS = (() => {
   // each kind of place gets its own building so the opening scenes don't all look alike
   function buildingKind(sign) {
     const s = String(sign || '').toLowerCase();
-    if (/play ?group|kinder|child ?care|day ?care|preschool|creche|nursery/.test(s)) return 'play';
+    if (/play ?group/.test(s)) return 'play';
+    if (/kinder|child ?care|day ?care|preschool|creche|nursery/.test(s)) return 'kinder';
+    if (/hair|barber|salon/.test(s)) return 'hair';
+    if (/super ?market|\bshops?\b|grocer/.test(s)) return 'shop';
     if (/pool|swim|aquatic/.test(s)) return 'pool';
     if (/airport|plane|flight|fly/.test(s)) return 'airport';
     if (/dentist|dental|orthodont/.test(s)) return 'dentist';
@@ -2090,8 +2106,76 @@ const KIDS = (() => {
     return 'house';
   }
   function signBoard(x, base, sign, y = 290) { if (!sign) return; rr(x + 30, base - y, 300, 70, 16); fill(NAVY); const t = sign.toUpperCase(); rainbowText(t, x + 180, base - y + 50, signFit(t, 270, 40)); }
-  function building(x, base, sign) {
-    const kind = buildingKind(sign);
+  // which house: 0 the family's, 1 a cottage with a verandah, 2 tall with a chimney, 3 brick with a garage
+  function houseStyle(sign) {
+    const s = String(sign || '').toLowerCase();
+    if (/\b(nan|nana|nanna|nanny|gran|granny|grandma|nonna|yiayia|oma|mum's mum)\b/.test(s)) return 1;
+    if (/\b(pop|poppy|pa|grandpa|grandad|granddad|nonno|opa|papou)\b/.test(s)) return 3;
+    return /friend|house/.test(s) ? 2 : 0;
+  }
+  function pane(x, y, w, h, r = 0, frame = [1, 1, 1]) { rr(x, y, w, h, r); fill([0.75, 0.88, 0.95]); X.lineWidth = 6; X.strokeStyle = css(frame); X.stroke(); }
+  function gable(pts, col) { X.beginPath(); pts.forEach(p => X.lineTo(p[0], p[1])); X.closePath(); fill(col); }
+  // the ones that need telling apart at a glance: each has its own shape, not just its own sign
+  function ownBuilding(kind, x, base, sign, style) {
+    X.save(); X.translate(x, base);
+    const hedge = (hx, w = 80, h = 50) => { rr(hx - w / 2, -h, w, h, 25); fill([0.4, 0.65, 0.42]); };
+    if (kind === 'kinder') {
+      // three little peaked rooms in different colours
+      [[-20, [0.98, 0.78, 0.45], CORAL], [120, [0.62, 0.82, 0.9], [0.25, 0.5, 0.64]], [260, [0.72, 0.86, 0.66], [0.36, 0.6, 0.4]]].forEach(([a, wall, roof], i) => { rect(a, -250, 140, 250, wall); gable([[a - 12, -250], [a + 70, -350], [a + 152, -250]], roof); circ(a + 70, -282, 17); fill([1, 0.97, 0.9]); if (i !== 1) pane(a + 32, -140, 76, 70, 14); });
+      rr(150, -150, 80, 150, 40); fill([1, 0.97, 0.9]); circ(214, -72, 7); fill(CORAL);
+      ell(-52, -6, 60, 20); fill([0.93, 0.8, 0.56]); rr(-76, -34, 26, 26, 5); fill(CORAL); signBoard(0, 0, sign, 238);
+    } else if (kind === 'clinic') {
+      // a tall teal tower with the cross, and a long low wing
+      rect(110, -240, 290, 240, [0.97, 0.98, 0.99]); rect(100, -258, 310, 22, [0.82, 0.86, 0.9]);
+      rect(-30, -430, 150, 430, [0.3, 0.68, 0.66]); rect(27, -404, 36, 104, [1, 1, 1]); rect(-7, -370, 104, 36, [1, 1, 1]);
+      pane(5, -130, 80, 130, 0, [0.85, 0.95, 0.94]); line([[45, -130], [45, 0]], 5, [0.85, 0.95, 0.94]); rect(-44, -150, 178, 18, [0.2, 0.52, 0.52]);
+      [150, 235, 320].forEach(a => pane(a, -124, 60, 66, 0, [0.82, 0.86, 0.9])); hedge(270, 200, 40); signBoard(75, 0, sign, 222);
+    } else if (kind === 'dentist') {
+      // a round-topped mint building with a big tooth on it
+      X.beginPath(); X.moveTo(20, 0); X.lineTo(20, -300); X.bezierCurveTo(20, -480, 340, -480, 340, -300); X.lineTo(340, 0); X.closePath(); fill([0.7, 0.88, 0.82]);
+      X.beginPath(); const cy = -362; X.moveTo(142, cy - 26); X.quadraticCurveTo(180, cy - 50, 218, cy - 26); X.quadraticCurveTo(228, cy + 8, 206, cy + 48); X.quadraticCurveTo(193, cy + 16, 180, cy + 16); X.quadraticCurveTo(167, cy + 16, 154, cy + 48); X.quadraticCurveTo(132, cy + 8, 142, cy - 26); fill([1, 1, 1]);
+      rr(140, -150, 80, 150, 40); fill(CORAL); circ(206, -72, 7); fill(GOLD); [78, 282].forEach(a => { circ(a, -120, 34); fill([0.75, 0.88, 0.95]); X.lineWidth = 7; X.strokeStyle = css([1, 1, 1]); X.stroke(); });
+      [[-6, 44], [366, 44]].forEach(([a, r]) => { rr(a - 22, -36, 44, 36, 6); fill([0.95, 0.92, 0.86]); circ(a, -62, r * 0.75); fill([0.4, 0.65, 0.42]); }); signBoard(0, 0, sign, 262);
+    } else if (kind === 'vet') {
+      // a red barn with a paw, and a kennel beside it
+      const barn = [0.76, 0.36, 0.3], cream = [1, 0.96, 0.88];
+      gable([[0, 0], [0, -260], [50, -360], [160, -420], [270, -360], [320, -260], [320, 0]], barn); X.lineWidth = 14; X.lineJoin = 'round'; X.strokeStyle = css(cream); X.beginPath(); [[-8, -254], [48, -364], [160, -426], [272, -364], [328, -254]].forEach(p => X.lineTo(p[0], p[1])); X.stroke();
+      paw(160, -326, 30, cream); rect(105, -150, 110, 150, darken(barn, 0.12)); X.lineWidth = 8; X.strokeStyle = css(cream); X.strokeRect(105, -150, 110, 150); line([[105, -150], [215, 0]], 7, cream); line([[215, -150], [105, 0]], 7, cream); [28, 240].forEach(a => pane(a, -140, 52, 58, 0, cream));
+      rect(338, -62, 74, 62, [0.8, 0.62, 0.42]); gable([[328, -62], [375, -108], [422, -62]], [0.36, 0.55, 0.62]); rr(356, -44, 38, 44, 19); fill([0.32, 0.22, 0.16]); signBoard(-20, 0, sign, 238);
+    } else if (kind === 'hair') {
+      // a tall narrow shop with a striped pole
+      rect(60, -430, 240, 430, [0.95, 0.76, 0.77]); rect(46, -446, 268, 24, [0.62, 0.44, 0.68]); [88, 200].forEach(a => pane(a, -400, 72, 76, 10)); 
+      gable([[46, -206], [314, -206], [334, -160], [26, -160]], [0.62, 0.44, 0.68]); pane(80, -140, 104, 100); rect(206, -140, 72, 140, [0.42, 0.3, 0.5]); circ(220, -66, 6); fill(GOLD);
+      X.save(); rr(334, -190, 32, 120, 14); X.clip(); rect(334, -190, 32, 120, [1, 1, 1]); for (let i = 0; i < 6; i++) line([[326, -180 + i * 34], [374, -208 + i * 34]], 11, i % 2 ? [0.36, 0.58, 0.8] : CORAL); X.restore(); [-196, -70].forEach(a => { rr(328, a, 44, 14, 6); fill([0.45, 0.47, 0.54]); });
+      // scissors in the window
+      line([[112, -58], [146, -120]], 7, [0.45, 0.47, 0.54]); line([[152, -58], [118, -120]], 7, [0.45, 0.47, 0.54]); [110, 154].forEach(a => { circ(a, -56, 10); X.lineWidth = 6; X.strokeStyle = css(CORAL); X.stroke(); }); signBoard(0, 0, sign, 296);
+    } else if (kind === 'shop') {
+      // long and low, with sliding doors, an apple on top and trolleys out the front
+      rect(-50, -230, 460, 230, [0.52, 0.74, 0.5]); rect(-50, -92, 460, 92, [0.95, 0.95, 0.92]); rect(-62, -248, 484, 24, [0.3, 0.52, 0.34]);
+      circ(163, -296, 34); fill(CORAL); circ(197, -296, 34); fill(CORAL); line([[180, -318], [188, -350]], 7, [0.45, 0.32, 0.22]); ell(206, -344, 18, 9); fill([0.4, 0.68, 0.4]);
+      pane(110, -128, 140, 128, 0, [0.3, 0.38, 0.45]); line([[180, -128], [180, 0]], 6, [0.3, 0.38, 0.45]); [-24, 40].forEach(a => pane(a, -76, 54, 50, 0, [0.3, 0.52, 0.34]));
+      [282, 322, 362].forEach(a => { X.beginPath(); X.moveTo(a - 14, -66); X.lineTo(a, -60); X.lineTo(a + 8, -26); X.lineTo(a + 50, -26); X.lineTo(a + 56, -56); X.lineTo(a, -56); X.lineWidth = 5; X.strokeStyle = css([0.5, 0.52, 0.58]); X.stroke(); [a + 14, a + 44].forEach(q => { circ(q, -8, 6); fill([0.25, 0.25, 0.28]); }); }); signBoard(0, 0, sign, 215);
+    } else if (style === 1) {
+      // a wide cottage with a verandah and a flower bed
+      rect(0, -230, 360, 230, [0.95, 0.93, 0.85]); gable([[-40, -210], [40, -330], [320, -330], [400, -210]], [0.45, 0.6, 0.52]); rect(270, -376, 40, 62, [0.72, 0.48, 0.4]);
+      rr(148, -130, 64, 130, 8); fill([0.62, 0.44, 0.68]); circ(200, -64, 6); fill(GOLD); [44, 254].forEach(a => { pane(a, -128, 62, 60); line([[a + 31, -128], [a + 31, -68]], 4, [1, 1, 1]); });
+      [-20, 116, 244, 380].forEach(a => rect(a - 6, -212, 12, 212, [1, 1, 1])); rect(-32, -214, 424, 12, [1, 1, 1]);
+      [12, 46, 80, 280, 314, 348].forEach((a, i) => { line([[a, 0], [a, -30]], 5, [0.36, 0.6, 0.38]); circ(a, -36, 12); fill([CORAL, GOLD, [0.8, 0.6, 0.82]][i % 3]); }); signBoard(0, 0, sign, 306);
+    } else if (style === 2) {
+      // tall and blue, two floors and a chimney
+      rect(250, -470, 44, 100, [0.72, 0.48, 0.4]); rect(50, -390, 260, 390, [0.62, 0.78, 0.88]); for (let i = 1; i < 10; i++) line([[50, -390 + i * 39], [310, -390 + i * 39]], 3, [0.54, 0.71, 0.82]);
+      gable([[30, -390], [180, -500], [330, -390]], [0.27, 0.36, 0.5]); [82, 214].forEach(a => pane(a, -368, 64, 66)); rr(146, -140, 68, 140, 6); fill(GOLD); circ(202, -68, 6); fill(NAVY); [70, 236].forEach(a => pane(a, -126, 54, 60)); rect(130, -156, 100, 14, [0.27, 0.36, 0.5]); hedge(10, 70, 60); hedge(350, 70, 60); signBoard(0, 0, sign, 272);
+    } else {
+      // brick, with a garage and a flat roof on one side
+      const brick = [0.8, 0.55, 0.43]; rect(-20, -290, 230, 290, brick); for (let r = 0; r < 8; r++) for (let q = 0; q < 4; q++) if ((r + q) % 2) rect(-14 + q * 56, -282 + r * 35, 40, 6, darken(brick, 0.1));
+      gable([[-46, -290], [95, -390], [236, -290]], [0.36, 0.4, 0.46]); rect(210, -190, 180, 190, [0.93, 0.89, 0.8]); rect(200, -206, 202, 20, [0.36, 0.4, 0.46]); rect(230, -140, 140, 140, [1, 1, 1]); for (let i = 1; i < 4; i++) line([[230, -140 + i * 35], [370, -140 + i * 35]], 4, [0.82, 0.84, 0.86]);
+      rr(110, -140, 68, 140, 6); fill([0.3, 0.5, 0.42]); circ(166, -68, 6); fill(GOLD); pane(16, -132, 72, 66); signBoard(-75, 0, sign, 262);
+    }
+    X.restore();
+  }
+  function building(x, base, sign, style) {
+    const kind = style === 0 ? 'house' : buildingKind(sign), hs = style == null ? houseStyle(sign) : style;
+    if (['kinder', 'clinic', 'dentist', 'vet', 'hair', 'shop'].includes(kind) || (kind === 'house' && hs)) { ownBuilding(kind, x, base, sign, hs); return; }
     if (kind === 'play') {
       rect(x, base - 300, 360, 300, [0.99, 0.86, 0.55]);
       X.beginPath(); X.moveTo(x - 30, base - 300); X.lineTo(x + 180, base - 440); X.lineTo(x + 390, base - 300); X.closePath(); fill([0.42, 0.7, 0.55]);
@@ -2119,20 +2203,6 @@ const KIDS = (() => {
       terminal(x + 100, base, 0.62);
       jet(x + 330, base - 520, 0.4, -0.25);
       signBoard(x, base, sign, 230);
-      return;
-    }
-    if (kind === 'clinic' || kind === 'dentist' || kind === 'vet') {
-      rect(x - 20, base - 330, 400, 330, [0.97, 0.98, 0.99]);
-      rect(x - 30, base - 350, 420, 24, [0.82, 0.86, 0.9]);
-      rect(x - 20, base - 120, 400, 26, [0.36, 0.62, 0.78]);
-      [[x + 10, base - 230], [x + 270, base - 230]].forEach(([wx, wy]) => { rect(wx, wy, 80, 80, [0.75, 0.88, 0.95]); X.lineWidth = 5; X.strokeStyle = css([0.82, 0.86, 0.9]); X.strokeRect(wx, wy, 80, 80); });
-      rect(x + 115, base - 200, 130, 200, [0.72, 0.86, 0.94]); line([[x + 180, base - 200], [x + 180, base]], 5, [0.82, 0.86, 0.9]); rect(x + 105, base - 212, 150, 14, [0.82, 0.86, 0.9]);
-      circ(x + 180, base - 400, 46); fill([0.3, 0.68, 0.66]);
-      if (kind === 'dentist') { X.beginPath(); const cx = x + 180, cy = base - 404; X.moveTo(cx - 24, cy - 18); X.quadraticCurveTo(cx, cy - 34, cx + 24, cy - 18); X.quadraticCurveTo(cx + 30, cy + 4, cx + 16, cy + 30); X.quadraticCurveTo(cx + 8, cy + 10, cx, cy + 10); X.quadraticCurveTo(cx - 8, cy + 10, cx - 16, cy + 30); X.quadraticCurveTo(cx - 30, cy + 4, cx - 24, cy - 18); fill([1, 1, 1]); }
-      else if (kind === 'vet') paw(x + 180, base - 398, 34, [1, 1, 1]);
-      else { rect(x + 170, base - 428, 20, 56, [1, 1, 1]); rect(x + 152, base - 410, 56, 20, [1, 1, 1]); }
-      [[x - 60, base], [x + 420, base]].forEach(([hx, hy]) => { rr(hx - 40, hy - 50, 80, 50, 25); fill([0.4, 0.65, 0.42]); });
-      signBoard(x, base, sign, 315);
       return;
     }
     if (kind === 'school') {
@@ -2258,6 +2328,39 @@ const KIDS = (() => {
     [-12, 12].forEach(a => { circ(a, -72, 4); fill([0.15, 0.1, 0.08]); }); ell(-34, -6, 14, 22); fill(d); ell(34, -6, 14, 22); fill(d); ell(-20, 34, 18, 13); fill(d); ell(20, 34, 18, 13); fill(d);
     X.restore();
   }
+  // the child's favourite toy: sits with its bottom at y + 47, the same as the teddy
+  const TOY_DEF = { name: '', type: 'teddy', col: '#B8804D' };
+  const TOY_NAMES = { teddy: 'Teddy', bunny: 'Bunny', dino: 'Dino', blankie: 'Blankie' };
+  const TOY = c => c && c.toy ? Object.assign({}, TOY_DEF, c.toy) : null;
+  function toy(T, x, y, sc = 1, rot = 0) {
+    const b = C(T.col), d = darken(b, 0.14), l = b.map(v => v + (1 - v) * 0.55), ink = [0.15, 0.1, 0.08];
+    const eyes = (ex, ey, r = 4.5) => [-1, 1].forEach(sd => { circ(sd * ex, ey, r); fill(ink); });
+    X.save(); X.translate(x, y); X.rotate(rot); X.scale(sc, sc);
+    if (T.type === 'blankie') {
+      // a soft square blanket with a pale edge, a corner turned down and a few spots
+      X.save(); X.beginPath(); X.moveTo(-60, -65); X.lineTo(8, -65); X.lineTo(8, -58); X.lineTo(53, -13); X.lineTo(60, -13); X.lineTo(60, 55); X.lineTo(-60, 55); X.closePath(); X.clip();
+      rr(-52, -57, 104, 104, 20); fill(l); rr(-41, -46, 82, 82, 12); fill(b); X.restore();
+      [[-20, -22], [-22, 16], [16, 18], [0, -2]].forEach(([e, f]) => { circ(e, f, 6); fill(l); });
+      X.beginPath(); X.moveTo(8, -58); X.lineTo(53, -13); X.quadraticCurveTo(14, -10, 6, -20); X.quadraticCurveTo(0, -30, 8, -58); X.closePath(); fill(d);
+    } else if (T.type === 'dino') {
+      X.beginPath(); X.moveTo(24, 0); X.quadraticCurveTo(66, 10, 82, 40); X.quadraticCurveTo(48, 50, 14, 42); X.closePath(); fill(b);
+      [[-28, -94, -0.6], [28, -94, 0.6], [0, -106, 0]].forEach(([a, e, r]) => { X.save(); X.translate(a, e); X.rotate(r); X.beginPath(); X.moveTo(-13, 14); X.lineTo(0, -14); X.lineTo(13, 14); X.closePath(); fill(d); X.restore(); });
+      ell(0, -6, 40, 50); fill(b); ell(0, 2, 24, 34); fill(l);
+      ell(0, -68, 40, 35); fill(b); ell(0, -54, 30, 17); fill(l);
+      eyes(17, -76); [-7, 7].forEach(a => { circ(a, -60, 2.5); fill(d); });
+      X.beginPath(); X.arc(0, -56, 11, 0.2 * PI, 0.8 * PI); X.lineWidth = 3; X.lineCap = 'round'; X.strokeStyle = css(ink); X.stroke();
+      [-1, 1].forEach(sd => { ell(sd * 35, -14, 10, 15); fill(d); ell(sd * 21, 36, 19, 13); fill(d); });
+    } else {
+      const bun = T.type === 'bunny';
+      if (bun) [-1, 1].forEach(sd => { X.save(); X.translate(sd * 16, -92); X.rotate(sd * 0.2); ell(0, -30, 12, 38); fill(b); ell(0, -28, 6, 27); fill([0.95, 0.72, 0.7]); X.restore(); });
+      else [-26, 26].forEach(a => { circ(a, -88, 16); fill(b); circ(a, -88, 8); fill(d); });
+      ell(0, -10, 40, 48); fill(b); ell(0, -4, 24, 32); fill(l); circ(0, -64, 34); fill(b);
+      if (bun) { ell(0, -55, 6, 4.5); fill([0.9, 0.5, 0.5]); line([[0, -52], [0, -45]], 3, ink); } else { ell(0, -54, 16, 11); fill(l); circ(0, -58, 5); fill(ink); }
+      eyes(13, -70);
+      [-1, 1].forEach(sd => { ell(sd * 34, -6, 14, 22); fill(d); ell(sd * 20, 34, 18, 13); fill(d); });
+    }
+    X.restore();
+  }
   function truck(x, y, sc = 1) {
     X.save(); X.translate(x, y); X.scale(sc, sc);
     rr(-70, -50, 90, 50, 8); fill(CORAL); rr(20, -64, 52, 64, 8); fill(GOLD); rr(30, -56, 30, 24, 4); fill([0.82, 0.92, 0.98]);
@@ -2330,7 +2433,7 @@ const KIDS = (() => {
   // ---- swimming lessons: an indoor pool with a deck on the far side, and a near deck when people stand on it
   const WATER = () => lin(0, 1000, 0, H, [[0, [0.55, 0.84, 0.92]], [1, [0.27, 0.62, 0.8]]]);
   // swimmers: a rashie in their top colour, swim shorts and bare feet. Out of the chair for the water scenes.
-  const swimmers = (k, inWater) => Object.assign({}, k, { outfit: 'tee', bottoms: 'shorts', pants: k.outfit === 'dress' ? k.top : (k.pants || '#30406E'), print: '', barefoot: true, chair: inWater ? false : k.chair });
+  const swimmers = (k, inWater) => Object.assign({}, k, { outfit: 'tee', bottoms: 'shorts', pants: k.outfit === 'dress' ? k.top : (k.pants || '#30406E'), print: '', pic: '', barefoot: true, chair: inWater ? false : k.chair });
   const swimTeacher = L => Object.assign({}, L, { outfit: 'tee', top: '#E07B66', inner: '#E07B66', bottoms: 'shorts', pants: '#1F2E4D', print: '' });
   const swimCast = (c, inWater) => Object.assign({}, c, { child: swimmers(KID(c), inWater) });
   function shimmer(t, y0, y1) { for (let y = y0 + 30, i = 0; y < y1 - 10; y += 62, i++) { const k = (t * 30 + i * 47) % 200; for (let x = -200; x < W; x += 340) line([[x + k + (i % 2) * 120, y], [x + k + 90 + (i % 2) * 120, y]], 5, [1, 1, 1], 0.35); } }
@@ -2463,10 +2566,11 @@ const KIDS = (() => {
     const Z = 1.4, zp = ([x, y]) => [540 + (x - 540) * Z, 1760 + (y - 1760) * Z];
     X.save(); X.translate(540, 1760); X.scale(Z, Z); X.translate(-540, -1760);
     [ax, kx, 930].forEach(x => planeSeat(x, seatY));
-    seated(outOfChair(AD(c)), ax, seatY, 1, t, o.adultArms || { armR: [0.2, 0.3], armL: [0.2, 0.3] });
+    seated(outOfChair(AD(c)), ax, seatY, 1, t, TOY(c) ? { armL: reach(ax, seatY + 262, 1, 1, -1, ax - 40, seatY - 50, 1), armR: reach(ax, seatY + 262, 1, 1, 1, ax + 40, seatY - 50, 1) } : o.adultArms || { armR: [0.2, 0.3], armL: [0.2, 0.3] });
     const h = seatKid(k, kx, seatY, t, Object.assign({ s: 1.25 }, o.kidArms ? o.kidArms(kx, ky, sk) : { armL: [0.25, 0.3], armR: [0.25, 0.3] }));
     seatbelt(kx, seatY - 40 * sk, sk, o.shut == null ? 1 : o.shut);
     seatbelt(ax, seatY - 40, 1, 1);
+    const ty = TOY(c); if (ty) { toy(ty, ax, seatY - 54, 1); [-1, 1].forEach(sd => { circ(ax + sd * 40, seatY - 50, 19); fill(AD(c).skin); }); }
     [450, 770].forEach(x => armrest(x, seatY));
     if (o.extra) o.extra(kx, ky, sk, k);
     X.restore();
@@ -2881,6 +2985,7 @@ const KIDS = (() => {
       const sk = ks(k), [hx] = kidHeadAt(k, 420, 1500 + 262 * sk);
       seatKid(k, 420, 1500, t, { armL: reach(420, 1500 + 262 * sk, sk, 1, -1, 400, 1440, -1), armR: reach(420, 1500 + 262 * sk, sk, 1, 1, 450, 1440, -1) });
       rr(372, 1400, 96, 70, 6); fill(CORAL); rect(420, 1404, 3, 62, [1, 1, 1], 0.7);
+      const ty = TOY(c); if (ty) toy(ty, 640, 1436, 1.2);
       return { adult: [180, 1500 - 330], child: kidTop(k, 420, 1500 + 262 * sk) };
     } },
     checkup: { label: 'The doctor checks them', helper: true, fn(c, t) {
@@ -2911,7 +3016,14 @@ const KIDS = (() => {
     sticker: { label: 'All done, a sticker!', helper: true, fn(c, t) {
       clinic(t, false); const k = KID(c), ad = AD(c), hp = HP(c), pro = c._pro === 'apron' ? apron(hp) : coat(hp), kx = 520, ky = 1720, sk = ks(k);
       person(220, ky, 1, ad, t, clap(220, ky, 1, 1, t));
-      drawKid(k, kx, ky, t, { armL: wave(t), armR: [0.3, 0.2] });
+      const ty = TOY(c), lap = [kx + 24 * sk, ky - 196 * sk];
+      const hk = drawKid(k, kx, ky, t, { armL: wave(t), armR: ty && k.chair ? reach(kx, ky, sk, 1, 1, lap[0] + 40 * sk, lap[1] + 4 * sk) : [0.3, 0.2] });
+      // the favourite toy hangs from their hand by its paw, or sits in their lap in a wheelchair
+      if (ty) {
+        const q = 1.5 * sk, r = -0.12, [px, py] = ty.type === 'blankie' ? [-44, -48] : [-38, -14];
+        if (k.chair) { toy(ty, lap[0], lap[1], sk); circ(hk.R[0], hk.R[1], 20 * sk); fill(k.skin); }
+        else { toy(ty, hk.R[0] - q * (px * Math.cos(r) - py * Math.sin(r)), hk.R[1] - q * (px * Math.sin(r) + py * Math.cos(r)), q, r); circ(hk.R[0], hk.R[1], 22 * sk); fill(k.skin); }
+      }
       sticker(kx + 4, ky - 330 * sk, 26 * sk / 0.46);
       person(820, ky, 1, pro, t + 1, { flip: -1, armR: [2.4, 2.9 + 0.3 * Math.sin(t * 5)] });
       if (t > 0.8) hearts(kx, 1200, t, 2);
@@ -3291,7 +3403,7 @@ const KIDS = (() => {
       const k = KID(c), ad = AD(c), dim = ease(clamp((t - 2.2) / 1.2));
       bed(160, 1470, 560, k, t);
       if (hasPet(c)) pet(PETS(c), 560, 1760, 0.55, t * 0.3, { flip: -1, tongue: false });
-      teddy(270, 1460, 0.5, -0.4);
+      const ty = TOY(c); if (ty) toy(ty, 390, 1478, 0.72, -0.15); else teddy(270, 1460, 0.5, -0.4);
       const q = ease(clamp((t - 0.6) / 1.8)), ax = lerp(820, 1000, q);
       person(ax, 1720, 0.95, ad, t, { flip: -1, walk: q > 0 && q < 1 ? 1 : 0, armR: wave(t) });
       rect(0, 0, W, H, [0.08, 0.08, 0.2], 0.45 * dim);
@@ -3346,6 +3458,16 @@ const KIDS = (() => {
       ball(bx, by, 36, CORAL);
       return { adult: adultTop(150, 1520, 0.78), child: kidTop(k, 300, 1770), friend: kidTop(EX(c, 0), 560, 1780) };
     } },
+    beachday: { label: 'A day at the beach', fn(c, t) {
+      outdoor({ world: 'beach' }, t, 'day'); const k = KID(c);
+      person(250, 1700, 1, AD(c), t, { armR: [0.3, 0.2], armL: [0.2, 0.1] });
+      // a sandcastle with a flag, and a bucket
+      const sand = [0.9, 0.76, 0.52]; rr(700, 1640, 230, 110, 14); fill(sand); [[715, 1570], [795, 1530], [875, 1570]].forEach(([x, y]) => { rect(x, y, 46, 90, sand); [0, 17, 34].forEach(d => rect(x + d, y - 12, 12, 14, sand)); }); rr(790, 1690, 50, 60, 25); fill(darken(sand, 0.18));
+      line([[818, 1520], [818, 1440]], 6, [0.5, 0.38, 0.28]); X.beginPath(); X.moveTo(818, 1440); X.lineTo(872, 1458 + 4 * Math.sin(t * 4)); X.lineTo(818, 1478); X.closePath(); fill(CORAL);
+      X.beginPath(); X.moveTo(950, 1690); X.lineTo(1040, 1690); X.lineTo(1024, 1770); X.lineTo(966, 1770); X.closePath(); fill([0.36, 0.62, 0.78]);
+      drawKid(k, 540, 1740, t, { armL: wave(t), armR: [0.5, 0.4] });
+      return { adult: adultTop(250, 1700), child: kidTop(k, 540, 1740) };
+    } },
     cafe: { label: 'At a cafe', place: true, fn(c, t, p, st) {
       shopFront(t, st.place); chairBack(330); chairBack(730);
       const k = KID(c), ad = AD(c), my = 1780, ky = 1545, mx = 340, kx = 720, s = ks(k);
@@ -3367,6 +3489,8 @@ const KIDS = (() => {
   Object.entries(BORROW).forEach(([key, label]) => {
     SC[key] = { label, fn(c, t, p) { SCENES[key].fn({ world: 'park', me: AD(c), kids: [KID(c)], pets: [] }, t, p); return { adult: [300, 1090], child: [480, 1380] }; } };
   });
+  // the same dinner, with the person they're visiting at the table too
+  SC.visitdinner = { label: 'Dinner with someone', helper: true, fn(c, t, p) { SCENES.familydinner.fn({ world: 'park', me: AD(c), kids: [KID(c)], pets: [], partner: Object.assign({ on: true }, HP(c)) }, t, p); return { adult: [300, 1090], child: [480, 1380], helper: adultTop(880, 1680, 0.95) }; } };
   const PLACES = [
     ['Getting there and home', ['goto', 'schoolrun', 'home']],
     ['Playgroup room', ['arrive', 'blocks', 'bounce', 'others', 'hello', 'busy', 'ears', 'mumplay', 'playball', 'leave']],
@@ -3382,8 +3506,8 @@ const KIDS = (() => {
     ['Bedtime', ['bath', 'brushteeth', 'bedtime', 'sleep']],
     ['Learning to ride a bike', ['helmet', 'bike_held', 'bike_wobble', 'bike_ride']],
     ['Cafe', ['cafe']],
-    ['At home', ['food_look', 'food_bite', 'food_ok', 'familydinner']],
-    ['Outside', ['parkday']]];
+    ['At home', ['food_look', 'food_bite', 'food_ok', 'familydinner', 'visitdinner']],
+    ['Outside', ['parkday', 'beachday']]];
   const PICK = [...new Set(PLACES.flatMap(p => p[1]))];
 
   // ---- names in the words: {child} and {adult} become the cast's names
@@ -3392,7 +3516,7 @@ const KIDS = (() => {
     const fn0 = ((c.friends && c.friends[0] && c.friends[0].name) || '').trim() || 'their friend';
     // the family's first dog or cat, by name if it has one; a dog when there's no pet in the cast
     const P0 = PETS(c).pets[0], pcat = P0 && P0.type === 'cat', pn = ((P0 && P0.name) || '').trim() || (pcat ? 'the cat' : 'the dog');
-    text = String(text || '').replace(/\{sibling\}/g, sn).replace(/\{baby\}/g, bn).replace(/\{friend\}/g, fn0).replace(/\{pet\}/g, pn).replace(/\{petgear\}/g, pcat ? 'in a carrier' : 'on a lead');
+    text = String(text || '').replace(/\{sibling\}/g, sn).replace(/\{baby\}/g, bn).replace(/\{friend\}/g, fn0).replace(/\{pet\}/g, pn).replace(/\{petgear\}/g, pcat ? 'in a carrier' : 'on a lead').replace(/\{toy\}/g, TOY(c) ? (TOY(c).name || '').trim() || TOY_NAMES[TOY(c).type] : 'Teddy');
     // before names are typed in, stand-ins that still read naturally: "your little one", or "Little One" in a title
     const raw = String(text || ''), isTitle = !/[.!?]\s*$/.test(raw.trim()) && /\{child\}/.test(raw) && /\b[A-Z][a-z]+\b.*\b[A-Z][a-z]+\b/.test(raw.replace(/\{[a-z]+\}/g, ''));
     const kn = (KID(c).name || '').trim() || (isTitle ? 'Little One' : 'your little one'), an = (AD(c).name || '').trim() || ({ m: 'Dad', f: 'Mum', x: 'their grown-up' }[sx(AD(c))]), hn = (HP(c).name || '').trim() || 'a friend';
@@ -3468,6 +3592,66 @@ const KIDS = (() => {
     try { SC[key].fn(cast, 2.4, 0.55, { place: names(place || '', cast), with: withWho }); } catch (e) { console.error(e); }
     ROOMSEL = null; X.restore();
   }
+  // ---- my world: a little town that gets a new place with each film
+  const TOWN_ROW = 590, townTop = c => 1560 + ((c.friends || []).length ? 200 : 0);
+  const townHeight = (n, c) => townTop(c) + Math.ceil((n + 1) / 2) * TOWN_ROW - 390;
+  function hangTop(x, y, o) {
+    const c = C(o.top), sc = 0.9; X.save(); X.translate(x, y); X.scale(sc, sc);
+    X.beginPath(); X.moveTo(-26, 0); X.quadraticCurveTo(0, 16, 26, 0); if (o.outfit === 'singlet') { X.lineTo(32, 34); X.lineTo(34, 100); X.lineTo(-34, 100); X.lineTo(-32, 34); } else { X.lineTo(64, 26); X.lineTo(50, 56); X.lineTo(34, 46); X.lineTo(o.outfit === 'dress' ? 54 : 36, o.outfit === 'dress' ? 122 : 100); X.lineTo(o.outfit === 'dress' ? -54 : -36, o.outfit === 'dress' ? 122 : 100); X.lineTo(-34, 46); X.lineTo(-50, 56); X.lineTo(-64, 26); } X.closePath(); fill(c);
+    if (o.outfit === 'hoodie') { ell(0, 4, 27, 17); fill(darken(c, 0.14)); }
+    if (o.pic) topPic(0, 58, 21, o.pic, o.picCol); else if (o.print) { X.font = '700 26px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = '#8CDB80'; X.fillText(String(o.print).slice(0, 4), 0, 68); }
+    [-20, 20].forEach(a => { rr(a - 4, -12, 8, 20, 3); fill([0.8, 0.62, 0.42]); }); X.restore();
+  }
+  // places: [{ key, sign, done, person, friend }]; hands back where each one is, so it can be tapped
+  function town(ctx, w, c, o, t) {
+    const n = o.places.length, TOWN_TOP = townTop(c), TH = townHeight(n, c), hits = [], k = KID(c), nm = (k.name || '').trim(); BARE = false; HATS_OFF = false;
+    X = ctx; X.save(); X.setTransform(w / W, 0, 0, w / W, 0, -(o.from || 0) * w / W);
+    rect(0, 0, W, TH, lin(0, 0, 0, 640, [[0, [0.62, 0.82, 0.94]], [1, [0.92, 0.96, 0.95]]]));
+    circ(900, 170, 74); fill([1, 0.86, 0.5]); cloud(130 + 24 * Math.sin(t * 0.25), 190, 1); cloud(560 - 20 * Math.sin(t * 0.2), 110, 0.7);
+    ell(230, 700, 560, 220); fill([0.66, 0.82, 0.6]); ell(900, 720, 520, 210); fill([0.6, 0.78, 0.55]);
+    rect(0, 640, W, TH - 640, [0.56, 0.76, 0.5]);
+    // the path from home, past every place
+    const spot = i => [i % 2 ? 790 : 270, TOWN_TOP + Math.floor(i / 2) * TOWN_ROW + (i % 2 ? 60 : 0)];
+    X.beginPath(); X.moveTo(540, 810); X.lineTo(540, spot(n)[1] + 70); X.lineWidth = 84; X.lineCap = 'round'; X.strokeStyle = css([0.95, 0.88, 0.74]); X.stroke();
+    for (let i = 0; i <= n; i++) { const [px, py] = spot(i); line([[540, py + 70], [px, py + 40]], 56, [0.95, 0.88, 0.74]); }
+    [[70, 800, 0.62], [1010, 780, 0.56]].forEach(([tx, ty, s]) => tree(tx, ty, s, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]));
+    // home, with their favourite tops on the line
+    X.save(); X.translate(540, 800); X.scale(1.15, 1.15); building(-180, 0, nm ? nm + '\u2019s house' : 'Home', 0); X.restore(); hits.push({ key: 'home', x: 320, y: 290, w: 440, h: 510 });
+    if (o.homeDone) sticker(745, 380, 44);
+    if (o.tops.length) { const a = 790, b = 1050; [a, b].forEach(px => line([[px, 850], [px, 600]], 12, [0.6, 0.45, 0.32])); line([[a, 612], [(a + b) / 2, 628], [b, 612]], 4, [0.95, 0.95, 0.95]); o.tops.slice(0, 2).forEach((q, i) => hangTop(a + 66 + i * 128, 630, q)); }
+    // the family out the front
+    const fam = [[AD(c), 1]].concat((c.siblings || []).slice(0, 4).map(L => [Object.assign({}, SIB_DEF, L), 0])), kx = 540, y0 = 1010;
+    person(300, y0, 0.62, fam[0][0], t, { armL: [0.2, 0.1], armR: [0.2, 0.1] });
+    if (c.baby && c.baby.skin) baby(300, y0 - 215, 0.55, BB(c), t);
+    drawKid(k, kx, y0 + 10, t, { s: 0.95, armL: wave(t), armR: [0.25, 0.15] });
+    const ty = TOY(c); if (ty) toy(ty, kx + 88, y0 - 24, 0.8);
+    fam.slice(1).forEach(([L], i) => drawKid(L, [700, 180, 820, 90][i], y0 + (i > 1 ? 40 : 0), t + i, { s: 0.8, armL: [0.2, 0.1], armR: [0.2, 0.1] }));
+    PETS(c).pets.slice(0, 3).forEach((P, i) => drawPet(P, [420, 940, 200][i], y0 + 80, 0.55, t + i, {}));
+    // friends, playing across from home
+    const fr = (c.friends || []).slice(0, 4), fx = [170, 330, 760, 920];
+    fr.forEach((L, i) => drawKid(Object.assign({}, FRIEND_DEF, L), fx[i], 1290, t + i * 0.7, { s: 0.8, armL: i % 2 ? wave(t, i) : [0.3, 0.2], armR: [0.3, 0.2] }));
+    if (fr.length) ball(fr.length > 1 ? 250 : 260, 1290 - 40 * Math.abs(Math.sin(t * 2.4)), 24, CORAL);
+    // the places they've made a film about
+    o.places.forEach((p, i) => {
+      const [px, py] = spot(i);
+      if (p.type === 'cafe') {
+        rect(px - 170, py - 260, 330, 260, [0.86, 0.62, 0.48]); rect(px - 145, py - 130, 170, 90, [0.75, 0.88, 0.95]); rr(px + 55, py - 140, 80, 140, 8); fill([0.3, 0.38, 0.5]); circ(px + 120, py - 70, 6); fill(GOLD);
+        for (let j = 0; j < 9; j++) { const ax = px - 188 + j * 41, ac = j % 2 ? [1, 0.97, 0.92] : CORAL; rect(ax, py - 196, 41, 34, ac); X.beginPath(); X.arc(ax + 20.5, py - 162, 20.5, 0, PI); fill(ac); }
+        X.save(); X.translate(px - 5, py); X.scale(0.95, 0.95); signBoard(-180, 0, p.sign, 288); X.restore();
+      } else if (p.type === 'beach') {
+        ell(px, py - 70, 225, 110); fill([0.96, 0.87, 0.67]); X.save(); X.beginPath(); X.ellipse(px, py - 70, 225, 110, 0, 0, 2 * PI); X.clip(); rect(px - 230, py - 190, 460, 90, [0.44, 0.73, 0.86]); ell(px, py - 100, 240, 12); fill([1, 1, 1], 0.9); X.restore();
+        line([[px + 70, py - 30], [px + 90, py - 200]], 9, [0.95, 0.95, 0.93]); for (let j = 0; j < 4; j++) { X.beginPath(); X.moveTo(px + 90, py - 205); X.arc(px + 90, py - 150, 95, PI + j * PI / 4, PI + (j + 1) * PI / 4); X.closePath(); fill(j % 2 ? [1, 0.97, 0.92] : CORAL); }
+        rr(px - 130, py - 60, 120, 44, 8); fill([0.36, 0.62, 0.78]); X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -260], [a, -200]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 330); X.restore();
+      } else if (p.key === 'bike' || p.type === 'park') { tree(px - 150, py, 0.62, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]); tree(px + 150, py - 20, 0.5, [0.42, 0.68, 0.42], [0.48, 0.34, 0.24]); if (p.key === 'bike') { X.save(); X.translate(px, py); X.scale(0.6, 0.6); bike(0, 0, 0, CORAL, 0); X.restore(); } else { [-70, -30].forEach(a => line([[px + a, py], [px + a, py - 150]], 9, [0.36, 0.58, 0.8])); [-30, -62, -94, -126].forEach(a => line([[px - 70, py + a], [px - 30, py + a]], 7, [0.36, 0.58, 0.8])); X.beginPath(); X.moveTo(px - 30, py - 146); X.bezierCurveTo(px + 20, py - 130, px + 40, py - 20, px + 100, py - 10); X.lineWidth = 26; X.lineCap = 'round'; X.strokeStyle = css(GOLD); X.stroke(); } X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -240], [a, -150]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 300); X.restore(); }
+      else { X.save(); X.translate(px - 20, py); X.scale(0.86, 0.86); building(-180, 0, p.sign, p.style); X.restore(); }
+      if (p.person) person(px + 196, py + 46, 0.4, Object.assign({}, HELPER_DEF, p.person), t + i, { armR: wave(t, i), armL: [0.2, 0.1] });
+      if (p.done) sticker(px + 140, py - 330, 44);
+      hits.push({ key: p.key, x: px - 230, y: py - 400, w: 470, h: 460 });
+    });
+    // room for the next one
+    const [ex, ey] = spot(n); X.save(); X.setLineDash([22, 18]); X.lineWidth = 7; X.strokeStyle = css([1, 1, 1], 0.9); rr(ex - 160, ey - 230, 320, 230, 26); X.stroke(); X.setLineDash([]); X.font = '600 38px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = css([1, 1, 1]); X.fillText('The next', ex, ey - 122); X.fillText('big step', ex, ey - 74); X.restore();
+    X.restore(); return hits;
+  }
   // a character on their own, for the look editor
   function portraitOf(ctx, w, h, look, kind, t, bare) {
     BARE = !!bare; X = ctx; X.save(); X.clearRect(0, 0, w, h);
@@ -3475,6 +3659,7 @@ const KIDS = (() => {
     ell(w / 2, h - 34, w * 0.26, 14); fill([0.25, 0.3, 0.38], 0.16);
     const wv = { armR: [0.3 + 0.1 * Math.sin(t * 2), 0.25], armL: [0.2, 0.1] };
     if (kind === 'baby') { const b = Object.assign({}, BABY_DEF, look), sc = (h - 30) / 160; baby(w / 2, h * 0.5 + 6 * sc, sc, b, t); X.restore(); return; }
+    if (kind === 'toy') { toy(Object.assign({}, TOY_DEF, look), w / 2, h - 34 - 47 * h / 240, h / 240, 0.04 * Math.sin(t * 2)); X.restore(); return; }
     if (kind === 'sibling') look = Object.assign({}, SIB_DEF, look), kind = 'child';
     if (kind === 'friend') look = Object.assign({}, FRIEND_DEF, look), kind = 'child';
     if (kind === 'pet') { X.restore(); portrait(ctx, Object.assign({ type: 'dog', coat: '#A14F26', ears: 'floppy' }, look), t, w, h, 'pet'); return; }
@@ -3508,7 +3693,7 @@ const KIDS = (() => {
       { id: 'e3', scene: 'checkup', text: 'Dr Lee listens to Theo\u2019s heart and looks in his ears.', say: { who: 'helper', words: 'Hello Theo!' } },
       { id: 'e4', scene: 'needle', text: 'Sometimes Theo needs a quick needle. He holds Dad\u2019s hand and takes a big breath.' },
       { id: 'e5', scene: 'sticker', text: 'Then it\u2019s all done! Theo might get a sticker.', say: { who: 'child', words: 'I did it!' } }] } } };
-  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
+  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, town, townHeight, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
 })();
 return { W, H, SCENES, portrait, homeWorld, openingText, closingText, DEFAULT_KID, petsOf, PICKABLE, WORLDS: Object.keys(WORLDS), DEFAULT_ME, DEFAULT_PARTNER, timeline, render, drawScene, fillText, petName, KIDS };
 })();
