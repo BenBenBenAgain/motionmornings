@@ -7,8 +7,8 @@ Read this whole file before you change anything. If you are one of the scheduled
 ## The site
 
 - Static site on GitHub Pages. Pushing to `main` deploys it within a minute or two.
-- `index.html`: the front door. It shows two options, one for yourself and one for a child.
-- `you.html`: the adult builder. `kids.html` and `kids.js`: the kids builder.
+- `index.html` and `kids.js`: the front page, which is the kids builder. `kids.html` only sends old links there.
+- `you.html`: the adult builder. It's shelved for now: it still works, but nothing links to it for new visitors. Don't delete it, and don't add links to it.
 - `engine.js`: the shared canvas engine (logical canvas 1080 x 1920). Adult scenes are in `SCENES`. The kids module is `LSN.KIDS`, with scenes in `SC`, story templates in `PICK` and demos in `DEMOS`.
 - `person()` draws every character, adults and kids, walking, in a wheelchair and in every outfit. A change there shows up everywhere, so test widely.
 - `contact.js`: the contact and suggestion form, sent through FormSubmit.
@@ -56,7 +56,7 @@ Run these from the repo root. They start their own local server and work offline
 python3 tools/mmtest.py check                      # every page, every scene in 5 looks, both kids demos, wording rules
 python3 tools/mmtest.py scene '[["walk",0.2,0.3,{"chair":true},[0,1100,600,700]]]' --out /tmp/mm-test/x.png --scale 0.5
 python3 tools/mmtest.py compare origin/main '<same spec>' --out /tmp/mm-test/cmp.png   # before (main) and after (your branch)
-python3 tools/mmtest.py page /kids.html --out /tmp/mm-test/kids.png                   # phone-size page screenshot
+python3 tools/mmtest.py page / --out /tmp/mm-test/kids.png                   # phone-size page screenshot
 ```
 
 A scene spec is a list of `[sceneKey, time, progress, look, [x, y, w, h] crop]`. A look is any of the person fields, for example `{"body":"f","hair":"long","outfit":"dress","chair":true}`.

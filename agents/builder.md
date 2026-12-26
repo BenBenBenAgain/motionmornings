@@ -32,7 +32,7 @@ List open PRs with the label `agent`. For each one, read the comments since your
 - Test it:
   - `python3 tools/mmtest.py check` must pass.
   - Then look at the screenshots yourself: phone size, walking, wheelchair, a dress, shorts.
-  - For kids scenes, also check them inside a story on `kids.html`.
+  - For kids scenes, also check them inside a story on `index.html`.
 - Open the PR with the label `agent`, before and after pictures and `Closes #N`.
 - **If something is unclear** (how it should look, wording, anything Ben would have an opinion on), don't guess:
   1. Comment one short question on the issue.
