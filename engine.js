@@ -674,7 +674,10 @@ const DEFAULT_KID = { age: 'kid', status: 'have', hair: 'short', hairCol: '#6B4A
 const kidsOf = cfg => (cfg.kids || []).filter(k => k.age !== 'baby');
 const babiesOf = cfg => (cfg.kids || []).filter(k => k.age === 'baby');
 const kidLook = k => Object.assign({ body: 'f', facial: 'none', inner: '#FFFFFF', grey: false }, DEFAULT_KID, k);
-const kidScale = k => k.age === 'teen' ? 0.8 : k.age === 'little' ? 0.46 : 0.6, kidHead = k => k.age === 'teen' ? 1.1 : k.age === 'little' ? 1.45 : 1.35;
+// with a birthday set, a child gets a little taller each year instead of in three jumps
+const KID_GROW = [[2, 0.42, 1.48], [4, 0.46, 1.45], [6, 0.53, 1.41], [8, 0.6, 1.35], [11, 0.7, 1.24], [13, 0.79, 1.12], [16, 0.83, 1.08]];
+function kidGrow(y, i) { y = Math.max(2, Math.min(16, y)); const n = KID_GROW.findIndex(g => g[0] >= y), b = KID_GROW[n], a = KID_GROW[Math.max(0, n - 1)]; return a === b ? b[i] : a[i] + (b[i] - a[i]) * (y - a[0]) / (b[0] - a[0]); }
+const kidScale = k => k.grow && k.years ? kidGrow(k.years, 1) : k.age === 'teen' ? 0.8 : k.age === 'little' ? 0.46 : 0.6, kidHead = k => k.grow && k.years ? kidGrow(k.years, 2) : k.age === 'teen' ? 1.1 : k.age === 'little' ? 1.45 : 1.35;
 // an ear-length kid's cut: a soft fringe and pieces over the ears, drawn over the basic crop
 function kidMop(x, y, s, flip, hs, hairCol, hat) {
   if (hat === 'scarf') return;
@@ -691,6 +694,16 @@ function topPrint(x, y, s, text, col) {
   if (!text) return;
   X.save(); X.font = `700 ${Math.round((text.length > 2 ? 60 : 78) * s)}px Poppins, sans-serif`; X.textAlign = 'center';
   X.fillStyle = css(C(col || '#8CDB80')); X.fillText(String(text).slice(0, 4), x, y - 318 * s); X.restore();
+}
+// or a simple picture on it: a star, a heart, a rainbow or a flower
+function topPic(x, y, r, pic, col) {
+  const c = C(col || '#F2C46F');
+  X.save(); X.translate(x, y); X.beginPath();
+  if (pic === 'heart') { X.moveTo(0, r * 0.9); X.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.8, -r * 1.2, 0, -r * 0.45); X.bezierCurveTo(r * 0.8, -r * 1.2, r * 1.5, -r * 0.1, 0, r * 0.9); fill(c); }
+  else if (pic === 'rainbow') [[1, [0.88, 0.48, 0.4]], [0.74, [0.95, 0.74, 0.42]], [0.48, [0.44, 0.7, 0.85]]].forEach(([k, rc]) => { X.beginPath(); X.arc(0, r * 0.5, r * k, PI, 2 * PI); X.lineWidth = r * 0.25; X.lineCap = 'butt'; X.strokeStyle = css(rc); X.stroke(); });
+  else if (pic === 'flower') { for (let i = 0; i < 5; i++) { const a = -PI / 2 + i * 2 * PI / 5; circ(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.42); fill(c); } circ(0, 0, r * 0.32); fill([1, 0.98, 0.92]); }
+  else { for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, q = i % 2 ? r * 0.46 : r; X.lineTo(Math.cos(a) * q, Math.sin(a) * q); } X.closePath(); fill(c); }
+  X.restore();
 }
 // simple tattoo shapes that still read at film size: a wave line, dots, a little flower or star
 const inkCols = ink => ink === 'colour' ? [[0.15, 0.5, 0.52], [0.86, 0.42, 0.36], [0.93, 0.68, 0.26]] : [[0.17, 0.19, 0.27], [0.17, 0.19, 0.27], [0.17, 0.19, 0.27]];
@@ -710,7 +723,7 @@ function drawKid(k, x, y, t, o = {}) {
   const s = kidScale(k) * (o.s || 1), L = kidLook(k), mop = L.hair === 'mop';
   const h = person(x, y, s, mop ? Object.assign({}, L, { hair: 'shaggy' }) : L, t, Object.assign({ head: kidHead(k) }, o));
   if (mop) kidMop(x, y - h.bob, s, o.flip || 1, kidHead(k), L.hairCol, HATS_OFF ? false : L.hat);
-  if (L.print) topPrint(x, y - h.bob, s, L.print, L.printCol);
+  if (L.pic) topPic(x, y - h.bob - 340 * s, 40 * s, L.pic, L.picCol); else if (L.print) topPrint(x, y - h.bob, s, L.print, L.printCol);
   return h;
 }
 // a little swaddled baby: wrapped snugly in their blanket with a hood, a tuft of hair, rosy cheeks and a tiny hand peeking out
@@ -2363,7 +2376,7 @@ const KIDS = (() => {
   // ---- swimming lessons: an indoor pool with a deck on the far side, and a near deck when people stand on it
   const WATER = () => lin(0, 1000, 0, H, [[0, [0.55, 0.84, 0.92]], [1, [0.27, 0.62, 0.8]]]);
   // swimmers: a rashie in their top colour, swim shorts and bare feet. Out of the chair for the water scenes.
-  const swimmers = (k, inWater) => Object.assign({}, k, { outfit: 'tee', bottoms: 'shorts', pants: k.outfit === 'dress' ? k.top : (k.pants || '#30406E'), print: '', barefoot: true, chair: inWater ? false : k.chair });
+  const swimmers = (k, inWater) => Object.assign({}, k, { outfit: 'tee', bottoms: 'shorts', pants: k.outfit === 'dress' ? k.top : (k.pants || '#30406E'), print: '', pic: '', barefoot: true, chair: inWater ? false : k.chair });
   const swimTeacher = L => Object.assign({}, L, { outfit: 'tee', top: '#E07B66', inner: '#E07B66', bottoms: 'shorts', pants: '#1F2E4D', print: '' });
   const swimCast = (c, inWater) => Object.assign({}, c, { child: swimmers(KID(c), inWater) });
   function shimmer(t, y0, y1) { for (let y = y0 + 30, i = 0; y < y1 - 10; y += 62, i++) { const k = (t * 30 + i * 47) % 200; for (let x = -200; x < W; x += 340) line([[x + k + (i % 2) * 120, y], [x + k + 90 + (i % 2) * 120, y]], 5, [1, 1, 1], 0.35); } }
@@ -3388,6 +3401,16 @@ const KIDS = (() => {
       ball(bx, by, 36, CORAL);
       return { adult: adultTop(150, 1520, 0.78), child: kidTop(k, 300, 1770), friend: kidTop(EX(c, 0), 560, 1780) };
     } },
+    beachday: { label: 'A day at the beach', fn(c, t) {
+      outdoor({ world: 'beach' }, t, 'day'); const k = KID(c);
+      person(250, 1700, 1, AD(c), t, { armR: [0.3, 0.2], armL: [0.2, 0.1] });
+      // a sandcastle with a flag, and a bucket
+      const sand = [0.9, 0.76, 0.52]; rr(700, 1640, 230, 110, 14); fill(sand); [[715, 1570], [795, 1530], [875, 1570]].forEach(([x, y]) => { rect(x, y, 46, 90, sand); [0, 17, 34].forEach(d => rect(x + d, y - 12, 12, 14, sand)); }); rr(790, 1690, 50, 60, 25); fill(darken(sand, 0.18));
+      line([[818, 1520], [818, 1440]], 6, [0.5, 0.38, 0.28]); X.beginPath(); X.moveTo(818, 1440); X.lineTo(872, 1458 + 4 * Math.sin(t * 4)); X.lineTo(818, 1478); X.closePath(); fill(CORAL);
+      X.beginPath(); X.moveTo(950, 1690); X.lineTo(1040, 1690); X.lineTo(1024, 1770); X.lineTo(966, 1770); X.closePath(); fill([0.36, 0.62, 0.78]);
+      drawKid(k, 540, 1740, t, { armL: wave(t), armR: [0.5, 0.4] });
+      return { adult: adultTop(250, 1700), child: kidTop(k, 540, 1740) };
+    } },
     cafe: { label: 'At a cafe', place: true, fn(c, t, p, st) {
       shopFront(t, st.place); chairBack(330); chairBack(730);
       const k = KID(c), ad = AD(c), my = 1780, ky = 1545, mx = 340, kx = 720, s = ks(k);
@@ -3409,6 +3432,8 @@ const KIDS = (() => {
   Object.entries(BORROW).forEach(([key, label]) => {
     SC[key] = { label, fn(c, t, p) { SCENES[key].fn({ world: 'park', me: AD(c), kids: [KID(c)], pets: [] }, t, p); return { adult: [300, 1090], child: [480, 1380] }; } };
   });
+  // the same dinner, with the person they're visiting at the table too
+  SC.visitdinner = { label: 'Dinner with someone', helper: true, fn(c, t, p) { SCENES.familydinner.fn({ world: 'park', me: AD(c), kids: [KID(c)], pets: [], partner: Object.assign({ on: true }, HP(c)) }, t, p); return { adult: [300, 1090], child: [480, 1380], helper: adultTop(880, 1680, 0.95) }; } };
   const PLACES = [
     ['Getting there and home', ['goto', 'schoolrun', 'home']],
     ['Playgroup room', ['arrive', 'blocks', 'bounce', 'others', 'hello', 'busy', 'ears', 'mumplay', 'playball', 'leave']],
@@ -3424,8 +3449,8 @@ const KIDS = (() => {
     ['Bedtime', ['bath', 'brushteeth', 'bedtime', 'sleep']],
     ['Learning to ride a bike', ['helmet', 'bike_held', 'bike_wobble', 'bike_ride']],
     ['Cafe', ['cafe']],
-    ['At home', ['food_look', 'food_bite', 'food_ok', 'familydinner']],
-    ['Outside', ['parkday']]];
+    ['At home', ['food_look', 'food_bite', 'food_ok', 'familydinner', 'visitdinner']],
+    ['Outside', ['parkday', 'beachday']]];
   const PICK = [...new Set(PLACES.flatMap(p => p[1]))];
 
   // ---- names in the words: {child} and {adult} become the cast's names
@@ -3510,6 +3535,66 @@ const KIDS = (() => {
     try { SC[key].fn(cast, 2.4, 0.55, { place: names(place || '', cast), with: withWho }); } catch (e) { console.error(e); }
     ROOMSEL = null; X.restore();
   }
+  // ---- my world: a little town that gets a new place with each film
+  const TOWN_ROW = 590, townTop = c => 1560 + ((c.friends || []).length ? 200 : 0);
+  const townHeight = (n, c) => townTop(c) + Math.ceil((n + 1) / 2) * TOWN_ROW - 390;
+  function hangTop(x, y, o) {
+    const c = C(o.top), sc = 0.9; X.save(); X.translate(x, y); X.scale(sc, sc);
+    X.beginPath(); X.moveTo(-26, 0); X.quadraticCurveTo(0, 16, 26, 0); if (o.outfit === 'singlet') { X.lineTo(32, 34); X.lineTo(34, 100); X.lineTo(-34, 100); X.lineTo(-32, 34); } else { X.lineTo(64, 26); X.lineTo(50, 56); X.lineTo(34, 46); X.lineTo(o.outfit === 'dress' ? 54 : 36, o.outfit === 'dress' ? 122 : 100); X.lineTo(o.outfit === 'dress' ? -54 : -36, o.outfit === 'dress' ? 122 : 100); X.lineTo(-34, 46); X.lineTo(-50, 56); X.lineTo(-64, 26); } X.closePath(); fill(c);
+    if (o.outfit === 'hoodie') { ell(0, 4, 27, 17); fill(darken(c, 0.14)); }
+    if (o.pic) topPic(0, 58, 21, o.pic, o.picCol); else if (o.print) { X.font = '700 26px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = '#8CDB80'; X.fillText(String(o.print).slice(0, 4), 0, 68); }
+    [-20, 20].forEach(a => { rr(a - 4, -12, 8, 20, 3); fill([0.8, 0.62, 0.42]); }); X.restore();
+  }
+  // places: [{ key, sign, done, person, friend }]; hands back where each one is, so it can be tapped
+  function town(ctx, w, c, o, t) {
+    const n = o.places.length, TOWN_TOP = townTop(c), TH = townHeight(n, c), hits = [], k = KID(c), nm = (k.name || '').trim(); BARE = false; HATS_OFF = false;
+    X = ctx; X.save(); X.setTransform(w / W, 0, 0, w / W, 0, -(o.from || 0) * w / W);
+    rect(0, 0, W, TH, lin(0, 0, 0, 640, [[0, [0.62, 0.82, 0.94]], [1, [0.92, 0.96, 0.95]]]));
+    circ(900, 170, 74); fill([1, 0.86, 0.5]); cloud(130 + 24 * Math.sin(t * 0.25), 190, 1); cloud(560 - 20 * Math.sin(t * 0.2), 110, 0.7);
+    ell(230, 700, 560, 220); fill([0.66, 0.82, 0.6]); ell(900, 720, 520, 210); fill([0.6, 0.78, 0.55]);
+    rect(0, 640, W, TH - 640, [0.56, 0.76, 0.5]);
+    // the path from home, past every place
+    const spot = i => [i % 2 ? 790 : 270, TOWN_TOP + Math.floor(i / 2) * TOWN_ROW + (i % 2 ? 60 : 0)];
+    X.beginPath(); X.moveTo(540, 810); X.lineTo(540, spot(n)[1] + 70); X.lineWidth = 84; X.lineCap = 'round'; X.strokeStyle = css([0.95, 0.88, 0.74]); X.stroke();
+    for (let i = 0; i <= n; i++) { const [px, py] = spot(i); line([[540, py + 70], [px, py + 40]], 56, [0.95, 0.88, 0.74]); }
+    [[70, 800, 0.62], [1010, 780, 0.56]].forEach(([tx, ty, s]) => tree(tx, ty, s, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]));
+    // home, with their favourite tops on the line
+    X.save(); X.translate(540, 800); X.scale(1.15, 1.15); building(-180, 0, nm ? nm + '\u2019s house' : 'Home'); X.restore(); hits.push({ key: 'home', x: 320, y: 290, w: 440, h: 510 });
+    if (o.homeDone) sticker(745, 380, 44);
+    if (o.tops.length) { const a = 790, b = 1050; [a, b].forEach(px => line([[px, 850], [px, 600]], 12, [0.6, 0.45, 0.32])); line([[a, 612], [(a + b) / 2, 628], [b, 612]], 4, [0.95, 0.95, 0.95]); o.tops.slice(0, 2).forEach((q, i) => hangTop(a + 66 + i * 128, 630, q)); }
+    // the family out the front
+    const fam = [[AD(c), 1]].concat((c.siblings || []).slice(0, 4).map(L => [Object.assign({}, SIB_DEF, L), 0])), kx = 540, y0 = 1010;
+    person(300, y0, 0.62, fam[0][0], t, { armL: [0.2, 0.1], armR: [0.2, 0.1] });
+    if (c.baby && c.baby.skin) baby(300, y0 - 215, 0.55, BB(c), t);
+    drawKid(k, kx, y0 + 10, t, { s: 0.95, armL: wave(t), armR: [0.25, 0.15] });
+    const ty = TOY(c); if (ty) toy(ty, kx + 88, y0 - 24, 0.8);
+    fam.slice(1).forEach(([L], i) => drawKid(L, [700, 180, 820, 90][i], y0 + (i > 1 ? 40 : 0), t + i, { s: 0.8, armL: [0.2, 0.1], armR: [0.2, 0.1] }));
+    PETS(c).pets.slice(0, 3).forEach((P, i) => drawPet(P, [420, 940, 200][i], y0 + 80, 0.55, t + i, {}));
+    // friends, playing across from home
+    const fr = (c.friends || []).slice(0, 4), fx = [170, 330, 760, 920];
+    fr.forEach((L, i) => drawKid(Object.assign({}, FRIEND_DEF, L), fx[i], 1290, t + i * 0.7, { s: 0.8, armL: i % 2 ? wave(t, i) : [0.3, 0.2], armR: [0.3, 0.2] }));
+    if (fr.length) ball(fr.length > 1 ? 250 : 260, 1290 - 40 * Math.abs(Math.sin(t * 2.4)), 24, CORAL);
+    // the places they've made a film about
+    o.places.forEach((p, i) => {
+      const [px, py] = spot(i);
+      if (p.type === 'cafe') {
+        rect(px - 170, py - 260, 330, 260, [0.86, 0.62, 0.48]); rect(px - 145, py - 130, 170, 90, [0.75, 0.88, 0.95]); rr(px + 55, py - 140, 80, 140, 8); fill([0.3, 0.38, 0.5]); circ(px + 120, py - 70, 6); fill(GOLD);
+        for (let j = 0; j < 9; j++) { const ax = px - 188 + j * 41, ac = j % 2 ? [1, 0.97, 0.92] : CORAL; rect(ax, py - 196, 41, 34, ac); X.beginPath(); X.arc(ax + 20.5, py - 162, 20.5, 0, PI); fill(ac); }
+        X.save(); X.translate(px - 5, py); X.scale(0.95, 0.95); signBoard(-180, 0, p.sign, 288); X.restore();
+      } else if (p.type === 'beach') {
+        ell(px, py - 70, 225, 110); fill([0.96, 0.87, 0.67]); X.save(); X.beginPath(); X.ellipse(px, py - 70, 225, 110, 0, 0, 2 * PI); X.clip(); rect(px - 230, py - 190, 460, 90, [0.44, 0.73, 0.86]); ell(px, py - 100, 240, 12); fill([1, 1, 1], 0.9); X.restore();
+        line([[px + 70, py - 30], [px + 90, py - 200]], 9, [0.95, 0.95, 0.93]); for (let j = 0; j < 4; j++) { X.beginPath(); X.moveTo(px + 90, py - 205); X.arc(px + 90, py - 150, 95, PI + j * PI / 4, PI + (j + 1) * PI / 4); X.closePath(); fill(j % 2 ? [1, 0.97, 0.92] : CORAL); }
+        rr(px - 130, py - 60, 120, 44, 8); fill([0.36, 0.62, 0.78]); X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -260], [a, -200]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 330); X.restore();
+      } else if (p.key === 'bike' || p.type === 'park') { tree(px - 150, py, 0.62, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]); tree(px + 150, py - 20, 0.5, [0.42, 0.68, 0.42], [0.48, 0.34, 0.24]); if (p.key === 'bike') { X.save(); X.translate(px, py); X.scale(0.6, 0.6); bike(0, 0, 0, CORAL, 0); X.restore(); } else { rr(px - 95, py - 70, 190, 18, 6); fill([0.6, 0.45, 0.32]); rr(px - 95, py - 108, 190, 16, 6); fill([0.6, 0.45, 0.32]); [-75, 75].forEach(a => line([[px + a, py - 100], [px + a, py]], 12, [0.3, 0.32, 0.38])); } X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -240], [a, -150]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 300); X.restore(); }
+      else { X.save(); X.translate(px - 20, py); X.scale(0.86, 0.86); building(-180, 0, p.sign); X.restore(); }
+      if (p.person) person(px + 196, py + 46, 0.4, Object.assign({}, HELPER_DEF, p.person), t + i, { armR: wave(t, i), armL: [0.2, 0.1] });
+      if (p.done) sticker(px + 140, py - 330, 44);
+      hits.push({ key: p.key, x: px - 230, y: py - 400, w: 470, h: 460 });
+    });
+    // room for the next one
+    const [ex, ey] = spot(n); X.save(); X.setLineDash([22, 18]); X.lineWidth = 7; X.strokeStyle = css([1, 1, 1], 0.9); rr(ex - 160, ey - 230, 320, 230, 26); X.stroke(); X.setLineDash([]); X.font = '600 38px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = css([1, 1, 1]); X.fillText('The next', ex, ey - 122); X.fillText('big step', ex, ey - 74); X.restore();
+    X.restore(); return hits;
+  }
   // a character on their own, for the look editor
   function portraitOf(ctx, w, h, look, kind, t, bare) {
     BARE = !!bare; X = ctx; X.save(); X.clearRect(0, 0, w, h);
@@ -3551,7 +3636,7 @@ const KIDS = (() => {
       { id: 'e3', scene: 'checkup', text: 'Dr Lee listens to Theo\u2019s heart and looks in his ears.', say: { who: 'helper', words: 'Hello Theo!' } },
       { id: 'e4', scene: 'needle', text: 'Sometimes Theo needs a quick needle. He holds Dad\u2019s hand and takes a big breath.' },
       { id: 'e5', scene: 'sticker', text: 'Then it\u2019s all done! Theo might get a sticker.', say: { who: 'child', words: 'I did it!' } }] } } };
-  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
+  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, town, townHeight, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
 })();
 return { W, H, SCENES, portrait, homeWorld, openingText, closingText, DEFAULT_KID, petsOf, PICKABLE, WORLDS: Object.keys(WORLDS), DEFAULT_ME, DEFAULT_PARTNER, timeline, render, drawScene, fillText, petName, KIDS };
 })();
