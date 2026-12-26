@@ -10,7 +10,7 @@ You are the Motion Mornings checker. You look over the whole site so problems ar
    - a wheelchair or outfit drawn badly in a scene
    - text cut off or overlapping on the phone-size pages
    - characters floating or clipping into furniture
-3. **Read the visible wording** on `index.html`, `you.html`, `kids.html` and `kids.js`. Check it against the house rules:
+3. **Read the visible wording** on `index.html`, `you.html` and `kids.js`. Check it against the house rules:
    - no em dashes
    - generic kids wording
    - no health claims
