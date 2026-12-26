@@ -136,6 +136,12 @@ async def check(out):
             await pg.screenshot(path=f'{out}/kids-demos{"-chair" if chair == "1" else ""}.png', full_page=True)
             report.append((f'kids demos{" (wheelchair)" if chair == "1" else ""}', errs))
             await b.close()
+        # 4. arms: every reaching arm in every kids scene, in 9 looks. None may fold across the chest, squash up, jump or miss
+        b, pg, errs = await new_page(p, 400, 400, 1)
+        await pg.goto(f'http://127.0.0.1:{PORT}/tools/arms.html')
+        arms = await pg.evaluate('armCheck()')
+        report.append(('arms in every kids scene', errs + [f'{k} [{", ".join(v)}]' for k, v in sorted(arms.items())]))
+        await b.close()
     words = wording_check()
     bad = [(n, e) for n, e in report if e]
     lines = ['Motion Mornings check', '']
