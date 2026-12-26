@@ -209,7 +209,7 @@
     const m = location.hash.match(/^#s[.=]([A-Za-z0-9_-]+)/); if (!m) return;
     try {
       const json = decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))));
-      const v = JSON.parse(json); if (v.cast && v.story) { S = Object.assign({ music: 'morning-mood', step: 0 }, v); migrate(); save(); }
+      const v = JSON.parse(json); if (v.cast && v.story) { S = Object.assign({ music: 'morning-mood', step: 0 }, v, { quick: 'done' }); migrate(); save(); }
     } catch (e) {}
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
   }
@@ -434,7 +434,7 @@
   function go(n, quiet) {
     // like the grown-up builder: a step opens once the one before it is done
     n = Math.max(0, Math.min(3, n)); if (S.reached == null) S.reached = S.step || 0; if (n > S.reached) return;
-    S.step = n; save();
+    S.step = n; save(); peek();
     $$('#panels > .panel').forEach(p => p.hidden = +p.dataset.step !== S.step);
     $$('#steps button').forEach((b, i) => { b.setAttribute('aria-current', i === S.step ? 'step' : 'false'); b.disabled = i > S.reached; b.title = i > S.reached ? 'Finish the steps before this one first' : ''; b.classList.toggle('done', i < S.reached && i !== S.step); });
     if (S.step === 1) renderStory(); if (S.step === 2) renderVoice(); if (S.step === 0) renderCast();
@@ -601,7 +601,7 @@
     cancelAnimationFrame(lookRaf);
     const loop = now => { K.portraitOf(c, cv.width, cv.height, L, kind, (now - t0) / 1000); lookRaf = requestAnimationFrame(loop); }; lookRaf = requestAnimationFrame(loop);
   }
-  function closeLook() { cancelAnimationFrame(lookRaf); $('#lookEd').hidden = true; renderCast(); refresh(); }
+  function closeLook() { cancelAnimationFrame(lookRaf); $('#lookEd').hidden = true; renderCast(); refresh(); if (isQuick()) renderQuick(); }
   $('#lookDone').addEventListener('click', closeLook);
   $('#lookEd').addEventListener('click', e => { if (e.target.id === 'lookEd') closeLook(); });
 
@@ -829,7 +829,7 @@
     const stream = new MediaStream([...stage.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
     let r; try { r = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6e6 } : undefined); } catch (e) { r = new MediaRecorder(stream); }
     const chunks = []; r.ondataavailable = e => e.data.size && chunks.push(e.data);
-    r.onstop = () => { resultBlob = new Blob(chunks, { type: r.mimeType || mime || 'video/webm' }); addFilm(); $('#resultVideo').src = URL.createObjectURL(resultBlob); $('#result').hidden = false; $('#recBar').hidden = true; $('#recBtn').disabled = false; $('#recStop').hidden = true; $('#recStatus').className = 'status'; $('#recStatus').textContent = 'Done. Watch it below, then save it.'; };
+    r.onstop = () => { resultBlob = new Blob(chunks, { type: r.mimeType || mime || 'video/webm' }); addFilm(); reveal(); $('#resultVideo').src = URL.createObjectURL(resultBlob); $('#result').hidden = false; $('#recBar').hidden = true; $('#recBtn').disabled = false; $('#recStop').hidden = true; $('#recStatus').className = 'status'; $('#recStatus').textContent = 'Done. Watch it below, then save it.'; };
     $('#recBtn').disabled = true; $('#recStop').hidden = false; $('#recBar').hidden = false; $('#result').hidden = true; $('#recStatus').className = 'status'; $('#recStatus').textContent = 'Making your video. Keep this screen open…';
     onFrame = T => { $('#recBar i').style.width = (100 * T / TL.total).toFixed(1) + '%'; };
     onEnd = () => { onFrame = null; setTimeout(() => r.state !== 'inactive' && r.stop(), 250); };
@@ -917,6 +917,7 @@
     paint(t0); cancelAnimationFrame(townRaf); let lastT = 0; const spin = now => { if ($('#world').hidden || !cv.isConnected) return; if (now - lastT > 40) { lastT = now; paint(now); } townRaf = requestAnimationFrame(spin); }; if (!still) townRaf = requestAnimationFrame(spin);
     cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), q = W / r.width, x = (e.clientX - r.left) * q, y = (e.clientY - r.top) * q, h = hits.find(z => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h); if (!h) return; const f = films.find(z => h.key === 'home' ? AT_HOME.includes(z.kind) : z.kind === h.key || z.id === h.key), q2 = spots().find(z => z.key === h.key); if (f) watchFilm(f); else if (q2) filmSpot(q2); });
     box.append(cv, el('p', { class: 'meta' }, places.length ? 'Tap a place to watch its film, or to make one.' : 'Each film adds a new place to their town.'));
+    const nx = nextUp(); if (nx) box.append(nx);
     box.append(spotForm());
     const ppl = [[c.child, 'child', 'The child'], [c.adult, 'adult', 'Their grown-up'], ...c.siblings.map(L => [L, 'sibling', 'Brother or sister']), ...(S.cast.babyOn ? [[c.baby, 'baby', 'The baby']] : []), ...c.pets.map(L => [L, 'pet', 'Pet']), ...(c.toy ? [[c.toy, 'toy', K.TOY_NAMES[c.toy.type]]] : []), ...c.friends.map(L => [L, 'friend', 'Friend']), ...S.cast.people.filter(L => (L.name || '').trim()).map(L => [L, 'helper', roleName(L.role)])];
     box.append(el('div', { class: 'worldrow' }, ppl.map(([L, kind, t]) => { const cv = el('canvas', { width: 192, height: 240, 'aria-hidden': 'true' }); K.portraitOf(cv.getContext('2d'), 192, 240, L, kind, 0); return el('figure', {}, cv, el('figcaption', {}, (L.name || '').trim() || t)); })));
@@ -937,11 +938,76 @@
         el('button', { class: 'btn small', type: 'button', id: 'spotAdd', onclick: () => { const v = inp.value.trim(), gp = spotType === 'gran' || spotType === 'pop'; if (!v && !gp) { msg.textContent = 'Give it a name first.'; inp.focus(); return; } if (full()) { msg.textContent = 'That’s as many as will fit for now.'; return; } addSpot(spotType, v); refresh(); renderWorld(); } }, 'Add'), msg),
       S.cast.places.length ? el('div', { class: 'row' }, S.cast.places.map(q => el('button', { class: 'iconbtn', type: 'button', 'aria-label': `Remove ${q.name}`, onclick: () => { S.cast.places = S.cast.places.filter(z => z !== q); refresh(); renderWorld(); } }, `${q.name} ×`))) : null);
   }
+  // ---------------------------------------------------------------- the first film: a name, a few taps and a story, with the world waiting after it
+  const isQuick = () => S.quick === 'on' || (!S.quick && !S.reached && !S.step && !films.length && !(S.cast.child.name || '').trim());
+  const QUICK = [['playgroup', 'blocks'], ['kinder', 'hook'], ['doctor', 'checkup'], ['dentist', 'dentist_chair'], ['haircut', 'haircut'], ['swim', 'pool_edge'], ['plane', 'plane_seat'], ['bedtime', 'bedtime'], ['shop', 'shop_fruit'], ['food', 'food_look'], ['bike', 'bike_held'], ['baby', 'baby_gentle']];
+  let quickKind = 'playgroup', quickAll = false;
+  function showQuick() {
+    const on = isQuick(); if (on) S.quick = 'on';
+    $('#quick').hidden = !on; $('#steps').hidden = on; $('#fullBuilder').hidden = on;
+    if (on) renderQuick();
+  }
+  function quickFace() { const cv = $('#quickFace'); K.portraitOf(cv.getContext('2d'), cv.width, cv.height, S.cast.child, 'child', 0); }
+  function renderQuick() {
+    const L = S.cast.child, A = S.cast.adult, box = $('#quickFields'); box.innerHTML = '';
+    const again = () => { refresh(); renderQuick(); };
+    const seg = (label, opts, val, pick) => el('div', { class: 'field' }, el('span', {}, label), el('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(([v, n]) => el('button', { type: 'button', 'aria-pressed': String(v === val), onclick: () => { pick(v); again(); } }, n))));
+    const sw = (label, key, cols) => el('div', { class: 'field' }, el('span', {}, label), el('div', { class: 'sw' }, cols.map(c => el('button', { type: 'button', 'aria-label': `${label} ${c}`, 'aria-pressed': String((L[key] || '').toLowerCase() === c.toLowerCase()), style: `background:${c}`, onclick: () => { L[key] = c; again(); } }))));
+    const an = (A.name || '').trim(), who = an === 'Dad' ? 'Dad' : !an || an === 'Mum' ? (sexOf(A) === 'm' ? 'Dad' : 'Mum') : 'other';
+    box.append(el('label', { class: 'q' }, 'Their name', el('input', { type: 'text', id: 'quickName', value: L.name || '', placeholder: 'e.g. Noah', maxlength: '24', oninput: e => { L.name = e.target.value; refresh(); } })),
+      seg('Look', [['m', 'Boy'], ['f', 'Girl'], ['x', 'Neutral']], sexOf(L), v => { L.sex = v; L.body = v === 'm' ? 'm' : 'f'; if (v === 'f' && L.hair === 'mop') L.hair = 'ponytail'; if (v !== 'f' && L.hair === 'ponytail') L.hair = 'mop'; }),
+      sw('Skin tone', 'skin', SKIN), sw('Hair colour', 'hairCol', HAIRC), sw('Favourite top', 'top', CLOTH),
+      seg('Going with them', [['Mum', 'Mum'], ['Dad', 'Dad'], ['other', 'Someone else']], quickOther ? 'other' : who, v => { quickOther = v === 'other'; if (quickOther) { A.name = ''; return; } A.name = v; A.sex = v === 'Dad' ? 'm' : 'f'; A.body = A.sex; A.hair = v === 'Dad' ? 'short' : 'long'; }),
+      quickOther || who === 'other' ? el('label', { class: 'q' }, 'What the child calls them', el('input', { type: 'text', id: 'quickAdult', value: A.name || '', placeholder: 'e.g. Nan', maxlength: '24', oninput: e => { A.name = e.target.value; quickOther = true; refresh(); } })) : '',
+      el('div', {}, el('button', { class: 'linkbtn', type: 'button', id: 'quickLook', onclick: () => openLook(L, 'child', 'The child', 'child') }, 'More looks, like hair, glasses or a wheelchair')));
+    quickStories(); quickFace();
+  }
+  let quickOther = false;
+  function quickStories() {
+    const g = $('#quickStories'); g.innerHTML = ''; $('#quickMore').hidden = quickAll;
+    const src = document.createElement('canvas'); src.width = 360; src.height = 640;
+    (quickAll ? QUICK : QUICK.slice(0, 8)).forEach(([kind, scene]) => {
+      const cv = el('canvas', { width: 300, height: 240, 'aria-hidden': 'true' }); sceneThumb(src, scene, '', null); cv.getContext('2d').drawImage(src, 0, 330, 360, 288, 0, 0, 300, 240);
+      g.append(el('button', { type: 'button', 'aria-pressed': String(kind === quickKind), 'data-kind': kind, onclick: e => { quickKind = kind; $$('#quickStories button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, cv, el('span', {}, TEMPLATES[kind].label)));
+    });
+  }
+  function leaveQuick(step) { S.quick = 'done'; S.reached = Math.max(S.reached || 0, step); showQuick(); go(step, true); refresh(); peek(); }
+  $('#quickMore').addEventListener('click', () => { quickAll = true; quickStories(); });
+  $('#quickSkip').addEventListener('click', () => { leaveQuick(0); $('#steps').scrollIntoView({ block: 'start' }); });
+  $('#quickGo').addEventListener('click', () => { S.story = fromTemplate(quickKind); leaveQuick(3); $('#fullBuilder').scrollIntoView({ block: 'start' }); play(0); });
+  $('#addVoice').addEventListener('click', () => go(2));
+  // after the first film: their town, just started, and what could go in it
+  function reveal() {
+    const first = films.length <= 1, cv = $('#worldReveal'), nm = (S.cast.child.name || '').trim(); $('#revealTitle').textContent = first ? (nm ? `${nm}’s world has started` : 'Their world has started') : 'After the real thing';
+    cv.hidden = $('#revealText').hidden = !first; if (!first) return;
+    const kind = S.story.kind, at = AT_HOME.includes(kind), c = Object.assign(castFor(), { friends: [] });
+    const role = ROLE_FOR[kind], sp = spots().find(q => q.key === kind);
+    K.town(cv.getContext('2d'), cv.width, c, { places: at || kind === 'blank' ? [] : [sp || { key: kind, sign: PLACE_SIGN[kind] || 'Big day', done: false, person: role && S.cast.helperOn && S.cast.helper.role === role ? S.cast.helper : null }], homeDone: false, tops: c.child.tops || [], from: 270 }, 0.4);
+    $('#revealText').textContent = 'This is their own little town. Every film adds a place to it. Add their pets, their favourite toy or Grandma’s house whenever you like.';
+  }
+  $('#worldReveal').addEventListener('click', () => openWorld());
+  // small next things to add, only the ones that aren't there yet
+  function nextUp() {
+    const jump = (id, fn) => () => { fn(); closeWorld(); S.quick = 'done'; showQuick(); go(0, true); refresh(); const n = $(id); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); } };
+    const add = [!S.cast.toyOn && ['Their favourite toy', jump('#name-toy', () => { S.cast.toyOn = true; })], !S.cast.pets.length && ['A pet', jump('#name-pet0', () => S.cast.pets.push(MANY.find(m => m.list === 'pets').make()))],
+      !S.cast.friends.length && ['A friend', jump('#name-friend0', () => S.cast.friends.push(MANY.find(m => m.list === 'friends').make()))], !(S.cast.child.tops || []).length && ['Their favourite top', () => { closeWorld(); S.quick = 'done'; showQuick(); go(0, true); openLook(S.cast.child, 'child', 'The child', 'child'); $('#keepTop').scrollIntoView({ block: 'center' }); }]].filter(Boolean);
+    return add.length ? el('div', { class: 'spotform' }, el('h4', {}, 'What could go in next'), el('div', { class: 'row' }, add.map(([n, fn]) => el('button', { class: 'btn ghost small', type: 'button', onclick: fn }, n)))) : null;
+  }
+  // a finished town, made up, so a new family can see where it goes
+  function sampleTown() {
+    const d = JSON.parse(JSON.stringify(DEMOS.doctor.cast)), P = o => Object.assign({}, K.HELPER_DEF, o);
+    Object.assign(d.child, { pic: 'star', picCol: '#F7F3EC' });
+    return [Object.assign(d, { siblings: [Object.assign({}, K.SIB_DEF)], friends: [], pets: [{ type: 'dog', coat: '#C9A060', ears: 'floppy', size: 'm' }], toy: Object.assign({}, K.TOY_DEF, { type: 'dino', col: '#8CC77F' }), baby: {} }),
+      { places: [{ key: 'a', type: 'house', sign: 'Nan’s house', person: P({ hair: 'bun', hairCol: '#C9C9C9', top: '#9B6FB5', inner: '#9B6FB5' }) }, { key: 'b', sign: 'Dentist', done: true }], homeDone: false, tops: [{ outfit: 'hoodie', top: '#F2BC6B', pic: 'star', picCol: '#F7F3EC' }, { outfit: 'tee', top: '#4F86C6', pic: 'rainbow' }], from: 270 }];
+  }
   // the top of their town, on the page itself
   let peekT = 0;
-  function peek() { clearTimeout(peekT); peekT = setTimeout(() => { const cv = $('#worldPeek'), c = castFor(), nm = (S.cast.child.name || '').trim(); $('#peekTitle').textContent = nm ? `${nm}’s world` : 'My world'; K.town(cv.getContext('2d'), cv.width, c, { places: [], homeDone: films.some(f => f.done && AT_HOME.includes(f.kind)), tops: c.child.tops || [], from: 230 }, 0.4); }, 150); }
+  function peek() { clearTimeout(peekT); peekT = setTimeout(() => { if (S.step === 3) reveal(); if (isQuick()) { quickFace(); const cv = $('#worldPeek'), [c, o] = sampleTown(); if (cv.height !== 960) cv.height = 960; $('#peekTitle').textContent = 'Then their world begins'; $('#peekText').textContent = 'Their first film starts their own little town. This is Theo’s, after a few. You can add to theirs any time, a bit at a time.'; $('#worldOpen').hidden = true; K.town(cv.getContext('2d'), cv.width, c, o, 0.4); return; }
+    $('#worldOpen').hidden = false; $('#peekText').textContent = 'Their own little town, with their home, their people, their pets and the places they go. Every film adds to it.'; if ($('#worldPeek').height !== 600) $('#worldPeek').height = 600;
+    const cv = $('#worldPeek'), c = castFor(), nm = (S.cast.child.name || '').trim(); $('#peekTitle').textContent = nm ? `${nm}’s world` : 'My world'; K.town(cv.getContext('2d'), cv.width, c, { places: [], homeDone: films.some(f => f.done && AT_HOME.includes(f.kind)), tops: c.child.tops || [], from: 230 }, 0.4); }, 150); }
   onRefresh = peek;
-  $('#worldPeek').addEventListener('click', () => openWorld());
+  $('#worldPeek').addEventListener('click', () => { if (!isQuick()) openWorld(); });
+  showQuick();
   const openWorld = () => { stop(); renderWorld(); $('#worldStatus').textContent = ''; $('#world').hidden = false; $('#worldClose').focus(); };
   $('#worldOpen').addEventListener('click', openWorld); $('#worldOpen2').addEventListener('click', openWorld);
   const closeWorld = () => { if ($('#world').hidden) return; $('#world').hidden = true; peek(); if (S.step === 0) renderCast(); };
