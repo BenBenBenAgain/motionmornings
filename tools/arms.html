@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Arm check (test tool)</title><meta name="robots" content="noindex"></head><body><script src="../engine.js"></script><script>
+// measures every reaching arm in every kids scene: elbows folded across the chest, hands that can't get there, arms squashed up, and arms that jump
+function armCheck() {
+  const K = LSN.KIDS, base = JSON.parse(JSON.stringify(K.DEMOS.playgroup.cast)), out = {};
+  const LOOKS = { little: {}, tiny: { child: { grow: true, years: 2 } }, kid: { child: { age: 'kid', years: 9 } }, teen: { child: { age: 'teen', years: 14 } }, 'child in a wheelchair': { child: { chair: true } }, 'grown-up in a wheelchair': { adult: { chair: true } }, 'tall and big': { adult: { height: 'tall', build: 'big' } }, 'short and slim': { adult: { height: 'short', build: 'slim' } }, toy: { cast: { toy: Object.assign({}, K.TOY_DEF) } } };
+  const cv = document.createElement('canvas'); cv.width = 108; cv.height = 192; const x = cv.getContext('2d');
+  for (const [name, L] of Object.entries(LOOKS)) {
+    const c = JSON.parse(JSON.stringify(base)); Object.assign(c.child, L.child || {}); Object.assign(c.adult, L.adult || {}); Object.assign(c, L.cast || {}); c.siblings = [Object.assign({}, K.SIB_DEF)]; c.helper = Object.assign({}, K.HELPER_DEF, c.helper || {});
+    for (const key of Object.keys(K.SC)) {
+      const story = { title: '', ending: '', steps: [{ id: 'a', scene: key, text: 'x', place: '' }] }, tl = K.timeline(story, {}), sh = tl.items.find(i => i.kind === 'step'), a = sh.start, b = sh.start + sh.d;
+      let prev = null;
+      for (let T = a + 0.5; T < b - 0.5; T += 0.1) {
+        K.ARM_LOG.on = []; K.frame(x, c, story, tl, T); const log = K.ARM_LOG.on; K.ARM_LOG.on = null;
+        log.forEach((q, i) => {
+          const w = [q.back > 24 && `folds back across the chest ${Math.round(q.back)}`, q.miss > 70 && `hand short by ${Math.round(q.miss)}`, q.fold < 28 && `squashed ${Math.round(q.fold)}`, prev && prev.length === log.length && Math.abs(prev[i].ex - q.ex) > 90 && 'jumps'].filter(Boolean);
+          w.forEach(m => { const id = `${key}: ${m.replace(/ \d+$/, '')} (arm ${i + 1})`; const n = +(m.match(/\d+$/) || [0])[0]; (out[id] = out[id] || {})[name] = Math.max(n, (out[id] || {})[name] || 0); });
+        });
+        prev = log;
+      }
+    }
+  }
+  return out;
+}
+</script></body></html>

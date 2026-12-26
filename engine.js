@@ -328,6 +328,16 @@ const FRIEND1 = { body: 'm', hair: 'short', hairCol: '#261F1A', skin: '#C98E66',
 const FRIEND2 = { body: 'f', hair: 'long', hairCol: '#D9B373', skin: '#F2D3BC', facial: 'none', outfit: 'tee', top: '#F2BF59', inner: '#F2BF59', pants: '#404D73' };
 
 const AGE_GREY = { '50s': 0.4, '60s': 0.75 }, AGE_LINES = { '40s': 1, '50s': 2, '60s': 2 };
+// ---- arms: an arm can be given as a point to reach for, and this finds the natural way to bend it.
+// lx is out from the shoulder, ly is down. The elbow hangs low and stays clear of the chest: it never folds back across the body.
+const ARM_U = 112, ARM_F = 104, ARM_LOG = { on: null };
+function bendArm(lx, ly) {
+  const d0 = Math.hypot(lx, ly), d = clamp(d0, 30, ARM_U + ARM_F - 1), phi = Math.atan2(lx, ly), al = Math.acos(clamp((ARM_U * ARM_U + d * d - ARM_F * ARM_F) / (2 * ARM_U * d), -1, 1));
+  const tx = d * Math.sin(phi), ty = d * Math.cos(phi);
+  // reaching well out to the side or up, the elbow hangs below the line of the arm. Reaching down or across, it points outwards
+  const at = u => ({ u, ex: ARM_U * Math.sin(u), ey: ARM_U * Math.cos(u) }), low = at(phi - al), high = at(phi + al), pick = (phi > 0.9 && low.ex > -12) || low.ex > high.ex ? low : high;
+  return { u: pick.u, f: Math.atan2(tx - pick.ex, ty - pick.ey), ex: pick.ex, tx, miss: Math.max(0, d0 - d), fold: d };
+}
 function person(x, y, s, L, t, o = {}) {
   // someone who hasn't picked a look yet isn't drawn: the scene runs without them
   const ghost = !!(L && L.unset); if (ghost) { X.save(); X.globalAlpha = 0; }
@@ -459,9 +469,13 @@ function person(x, y, s, L, t, o = {}) {
   }
   // arms
   const swing = chair ? 0 : 0.26 * Math.min(walk, 1) * Math.sin(w), pushQ = (t * speed * 0.16) % 1;
-  [[-1, armL], [1, armR]].forEach(([side, [u, f]]) => {
-    let fl = 104;
-    if (chair && walk && u < 0.7) {
+  [[-1, armL], [1, armR]].forEach(([side, arm]) => {
+    let fl = 104, [u, f] = arm; const to = arm.to;
+    if (to) {
+      // reaching for a point: worked out from where this person's shoulder really is, whatever their size or seat
+      const b = bendArm(((to[0] - x) / (s * flip * bw)) * side - 72, (to[1] - y + bob) / s - (arm.body ? 0 : D) + 426); u = b.u; f = b.f;
+      if (ARM_LOG.on && !ghost) ARM_LOG.on.push({ side, ex: b.ex, back: b.ex < -20 ? Math.max(0, b.tx - b.ex) : 0, miss: b.miss * s, fold: b.fold, s });
+    } else if (chair && walk && u < 0.7) {
       // a push: the hand grips the rim high and drives it forward and down, then lifts off and comes back.
       // We're looking at the forearm end on, so it's drawn shorter while it reaches forward to the rim.
       const dn = pushQ < 0.6 ? ease(pushQ / 0.6) : 1 - ease((pushQ - 0.6) / 0.4), out = pushQ < 0.6 ? 0 : 18 * Math.sin(PI * (pushQ - 0.6) / 0.4);
@@ -1721,7 +1735,7 @@ const SCENES = {
   family: { label: 'The whole family together', fn(c, t) { outdoor(c, t, 'sunset', 980); const n = 1 + (hasPartner(c) ? 1 : 0) + kidsOf(c).length; const s = n > 4 ? 0.85 : 1; const right = familyRow(c, n > 2 ? 170 : 330, 1700, t, { s }); hearts(540, 1000, t); pet(c, Math.min(right + 90, 900), 1750, 0.85 * s, t, { flip: -1 }); } },
   pram: { label: 'Pram walk', fn(c, t, p) { outdoor(c, t, 'day'); const x = 40 + 380 * p; const h = person(x, 1680, 1, ME(c), t, { walk: 1, armR: [1.05, 1.35], armL: [0.9, 1.4] }); pram(x + 300, 1700, t, firstBaby(c)); if (hasPartner(c)) person(x - 170, 1660, 0.94, PT(c), t, { walk: 1 }); pet(c, x + 560, 1730, 0.8, t, { walk: 1 }); } },
   holdbaby: { label: 'Holding a baby', fn(c, t) { room(c, t, { wall: [0.95, 0.9, 0.86], window: 'sunrise' }); const h = person(400, 1660, 1, ME(c), t, { armL: [0.25, -1.5], armR: [0.25, -1.5] }); cradle(c, h, 1, firstBaby(c), t, ME(c)); hearts(400, 1000, t); pet(c, 760, 1760, 0.8, t, { flip: -1, lookUp: 0.6 }); } },
-  schoolrun: { label: 'School run', fn(c, t, p) { outdoor(c, t, 'sunrise', 900); const x = 80 + 440 * p; person(x, 1670, 1, ME(c), t, { walk: 1, armR: [0.55, 0.15] }); drawKid(firstKid(c), x + 190, 1676, t + 0.4, { walk: 1, speed: 9, armL: [0.9, 0.1], backpack: '#E07B66' }); pet(c, x - 190, 1720, 0.8, t, { walk: 1 }); } },
+  schoolrun: { label: 'School run', fn(c, t, p) { outdoor(c, t, 'sunrise', 900); const x = 80 + 440 * p, k = firstKid(c), { handhold, reach } = LSN.KIDS, { hx, hy, kx } = handhold(ME(c), k, x, 1670, 1676); person(x, 1670, 1, ME(c), t, { walk: 1, armR: reach(x, 1670, 1, 1, 1, hx, hy) }); drawKid(k, kx, 1676, t + 0.4, { walk: 1, speed: 9, armL: reach(kx, 1676, kidScale(k), 1, -1, hx, hy), backpack: '#E07B66' }); pet(c, x - 190, 1720, 0.8, t, { walk: 1 }); } },
   parkday: { label: 'Playing with the kids', fn(c, t) { outdoor(c, t, 'day'); const kids = kidsOf(c).length ? kidsOf(c) : [DEFAULT_KID]; const k0 = 640 + 120 * Math.sin(t * 1.3); kids.slice(0, 3).forEach((k, i) => drawKid(k, k0 + i * 130, 1700 + i * 10, t + i, { walk: 1.2, speed: 10, armL: [1.5, 1.2], armR: [1.2 + 0.4 * Math.sin(t * 6 + i), 1.4], flip: Math.cos(t * 1.3) > 0 ? 1 : -1 })); person(250, 1680, 1, ME(c), t, { armL: [1.3, 1.1], armR: [1.3, 1.1], bob: 6 * Math.abs(Math.sin(t * 3)) }); const q = (t * 0.7) % 1, bx = 330 + (k0 - 330) * (Math.floor(t * 0.7) % 2 ? 1 - q : q), by = 1330 - 300 * Math.sin(q * PI); circ(bx, by, 34); fill(CORAL); X.beginPath(); X.arc(bx, by, 34, -0.5, 1.2); X.lineWidth = 6; X.strokeStyle = css([1, 1, 1], 0.8); X.stroke(); pet(c, 470, 1780, 0.8, t, { walk: 1, speed: 13 }); } },
   bedtime: { label: 'Bedtime story', fn(c, t) { room(c, t, { wall: [0.45, 0.45, 0.62], floor: [0.42, 0.36, 0.38], window: 'dusk' }); X.save(); X.translate(470, 1440); X.scale(1.3, 1.3); bed(0, 0, 440, firstKid(c), t); X.restore(); const h = person(280, 1680, 1, ME(c), t, { armL: [0.5, 1.75], armR: [0.5, 1.75] }); book((h.L[0] + h.R[0]) / 2, h.R[1] + 70, t, true); const g = X.createRadialGradient(300, 1250, 10, 300, 1250, 420); g.addColorStop(0, css([1, 0.85, 0.55], 0.35)); g.addColorStop(1, css([1, 0.85, 0.55], 0)); circ(300, 1250, 420); X.fillStyle = g; X.fill(); pet(c, 820, 1840, 0.6, t, { flip: -1, tongue: false }); } },
   familydinner: { label: 'Family dinner', fn(c, t) { room(c, t, { wall: [0.42, 0.34, 0.36], floor: [0.42, 0.32, 0.28], lights: true }); person(200, 1680, 1, ME(c), t, { armR: [0.6, 1.4] }); if (hasPartner(c)) person(880, 1680, 0.95, PT(c), t, { flip: -1, armR: [0.6, 1.4] }); const kids = kidsOf(c); kids.slice(0, 3).forEach((k, i) => drawKid(k, 420 + i * 130, 1560, t + i, { armL: [0.6, 1.5], armR: [0.6, 1.5] })); const bb = babiesOf(c); if (bb.length) baby(420 + Math.min(kids.length, 3) * 130, 1420, 0.8, bb[0], t); table(110, 970, 1450); [300, 540, 780].forEach(bx => bowl(bx, 1440, t)); hearts(540, 1000, t, 2); pet(c, 80, 1840, 0.65, t, { lookUp: 0.8 }); } },
@@ -1999,24 +2013,41 @@ const KIDS = (() => {
   const kidTop = (k, x, y, s = 1) => [x, y - ks(k, s) * (470 + 118 * kidHead(k))];
 
   // two-link reach: the arm angles that put a hand on a point, for either arm of anyone facing either way
-  function reach(px, py, s, flip, side, tx, ty, out = 1) {
-    const l1 = 112, l2 = 104;
-    const lx = ((tx - px) / (s * flip)) * side - 72, ly = (ty - py) / s + 426;
-    const d = Math.min(Math.hypot(lx, ly), l1 + l2 - 2), phi = Math.atan2(lx, ly);
-    const al = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
-    const u = phi + out * al, ex = l1 * Math.sin(u), ey = l1 * Math.cos(u);
-    return [u, Math.atan2(lx - ex, ly - ey)];
+  // (person() works out the final bend itself from the point, so wheelchairs and different builds reach it too)
+  function reach(px, py, s, flip, side, tx, ty) {
+    const b = bendArm(((tx - px) / (s * flip)) * side - 72, (ty - py) / s + 426), a = [b.u, b.f]; a.to = [tx, ty]; return a;
   }
+  // a grown-up's kind hand on a child: on the shoulder if they can reach it, or on top of the head of a little one
+  function touch(A, k, ax, ay, kx, ky, side = -1, s = 1) {
+    const sk = ks(k, s), D = k.chair ? 92 * sk : 0, [hx, hy, hw] = kidHeadAt(k, kx, ky + D, s), low = ay - (426 - (A.chair ? 92 : 0)) * ({ short: 0.92, tall: 1.08 }[A.height] || 1) + 165;
+    const sy = ky + D - 424 * sk; return sy <= low ? [kx + side * 62 * sk, sy] : [hx + side * hw * 0.55, hy - hw * 0.8];
+  }
+  // how far in front a grown-up's hand sits on a trolley handle
+  const grip = A => 190 * ({ short: 0.92, tall: 1.08 }[A.height] || 1) * ({ slim: 0.86, big: 1.26 }[A.build] || 1);
+  // where two people's hands meet when they hold hands: both arms nearly straight, and the child far enough over for that to work.
+  // dir 1 puts the child on the grown-up's right-hand side of the picture, -1 on the left
+  function handhold(A, k, x, y, ky, dir = 1) {
+    const HF = { short: 0.92, tall: 1.08 }, BF = { slim: 0.86, big: 1.26 };
+    const sa = HF[A.height] || 1, ba = BF[A.build] || 1, sk = ks(k) * (HF[k.height] || 1), bk = BF[k.build] || 1;
+    const ax = 72 * sa * ba, ay = y - (426 - (A.chair ? 92 : 0)) * sa, cy = ky - (426 - (k.chair ? 92 : 0)) * sk, LA = 206 * sa, LK = 204 * sk;
+    const out = A.chair ? 120 : k.chair ? 84 : 44; let hy = ay + Math.sqrt(LA * LA - out * out);
+    hy = clamp(hy, cy - LK * 0.8, cy + LK * 0.8); if (hy > ay + LA) hy = ay + LA * 0.98;
+    const dy = hy - cy, dx = clamp(Math.sqrt(Math.max(0, LK * LK - dy * dy)), 40 * sk, k.chair ? 150 * sk : 105);
+    return { hx: x + dir * (ax + out), hy, kx: x + dir * (ax + out + dx + 72 * sk * bk) };
+  }
+  // the child's mouth, for eating, brushing teeth and shushing
+  const kidMouth = (k, x, y, s = 1) => { const sc = ks(k, s); return [x, y + (k.chair ? 92 : 0) * sc - sc * (470 + 12 * kidHead(k))]; };
   const wave = (t, k = 0) => [2.5, 2.9 + 0.4 * Math.sin(t * 6 + k)];
   function clap(x, y, s, flip, t) {
-    const g = 18 + 16 * Math.abs(Math.sin(t * 5)), cx = x + flip * 70 * s, cy = y - 330 * s;
-    return { armL: reach(x, y, s, flip, -1, cx - flip * g * s, cy), armR: reach(x, y, s, flip, 1, cx + flip * g * s, cy) };
+    const g = 12 + 22 * Math.abs(Math.sin(t * 5)), cx = x, cy = y - 318 * s;
+    const L = reach(x, y, s, flip, -1, cx - flip * g * s, cy), R = reach(x, y, s, flip, 1, cx + flip * g * s, cy); L.body = R.body = true; // in front of the chest, sitting or standing
+    return { armL: L, armR: R };
   }
   // the grown-up and the child side by side holding hands, child on the right, both facing right
   function pair(c, x, y, t, walk = 0, o = {}) {
-    const k = KID(c), kx = x + 160, ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hx = x + 106 + sw, hy = y - 228;
+    const k = KID(c), ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hh = handhold(AD(c), k, x, y, ky), kx = hh.kx, hx = hh.hx + sw, hy = hh.hy;
     person(x, y, 1, AD(c), t, { walk, armL: [0.15 - 0.2 * walk * Math.sin(t * 7), 0.1], armR: reach(x, y, 1, 1, 1, hx, hy) });
-    drawKid(k, kx, ky, t, { walk, speed: 11, armL: reach(kx, ky, ks(k), 1, -1, hx, hy, -1), armR: o.kidWave ? wave(t, 2) : [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] });
+    drawKid(k, kx, ky, t, { walk, speed: 11, armL: reach(kx, ky, ks(k), 1, -1, hx, hy), armR: o.kidWave ? wave(t, 2) : [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] });
     return { adult: adultTop(x, y), child: kidTop(k, kx, ky) };
   }
 
@@ -2254,16 +2285,16 @@ const KIDS = (() => {
   function foodScene(c, t, mode) {
     ROOMSEL = 1; room(PARK, t, { window: 'day' }); ROOMSEL = null; HATS_OFF = false;
     // the child sits a little closer to us here, so the plate and the bite read clearly
-    const k = KID(c), kx = 610, zs = 1.25, s = ks(k, zs), ky = 1340 + s * 426, ad = AD(c), mx = 250, my = 1780;
+    const k = KID(c), kx = 610, zs = Math.min(1.25, 0.86 / ks(k)), s = ks(k, zs), ky = Math.min(1290, 1424 - 180 * s) + s * (426 - (k.chair ? 92 : 0)), ad = AD(c), mx = 250, my = 1780;
     chairBack(mx); chairBack(kx);
-    const mouth = [kx, ky - s * (470 + 12 * kidHead(k))], rest = [kx + 78, 1414];
+    const mouth = kidMouth(k, kx, ky, zs), rest = [kx + Math.max(78, 100 * s), 1414];
     let hand = rest, food = false, lean = 0;
     if (mode === 'bite') { const u = ease(clamp((t - 1) / 1)) * (1 - ease(clamp((t - 3.2) / 0.9))); hand = [lerp(rest[0], kx + 42, u), lerp(rest[1], mouth[1] + 78, u)]; food = t < 2.3 || t > 3.6 ? true : false; }
     else if (mode === 'look') lean = 6 * Math.sin(t * 1.5);
     const adArms = mode === 'look' ? { armL: [0.08, 0.04], armR: [0.25, 0.15] } : clap(mx, my, 1, 1, t);
     person(mx, my, 1, ad, t, adArms);
-    const armL = mode === 'ok' ? [2.5, 2.9 + 0.35 * Math.sin(t * 5)] : reach(kx, ky, s, 1, -1, kx - 74, 1424, -1);
-    drawKid(k, kx, ky + lean, t, { s: zs, armR: reach(kx, ky, s, 1, 1, hand[0], hand[1], -1), armL, eyesClosed: mode === 'bite' && t > 2 && t < 2.8 });
+    const armL = mode === 'ok' ? [2.5, 2.9 + 0.35 * Math.sin(t * 5)] : reach(kx, ky, s, 1, -1, kx - 100 * s, 1424);
+    drawKid(k, kx, ky + lean, t, { s: zs, armR: reach(kx, ky, s, 1, 1, hand[0], hand[1]), armL, eyesClosed: mode === 'bite' && t > 2 && t < 2.8 });
     clothTable(140, 940, 1430, 1720);
     plateOfFood(kx + 6, 1450);
     rr(330, 1370, 70, 70, 12); fill([0.47, 0.7, 0.83]); rr(345, 1385, 40, 45, 8); fill([1, 1, 1], 0.5);
@@ -2423,9 +2454,9 @@ const KIDS = (() => {
   }
   // the child on a bike: body above the seat, legs to the pedals, hands on the bars
   function rider(k, b, t, o = {}) {
-    const s = ks(k), [sx, sy] = b.seat, yy = sy + 262 * s;
+    const s = ks(k), sy = b.seat[1], sx = b.seat[0] + Math.max(0, 0.62 - s) * 190, yy = sy + 262 * s; // little ones sit forward to reach the bars
     X.save(); X.beginPath(); X.rect(0, 0, W, sy + 4); X.clip();
-    drawKid(k, sx, yy, t, Object.assign({ armL: reach(sx, yy, s, 1, -1, b.bars[0][0], b.bars[0][1], -1), armR: reach(sx, yy, s, 1, 1, b.bars[1][0], b.bars[1][1], -1) }, o));
+    drawKid(k, sx, yy, t, Object.assign({ armL: reach(sx, yy, s, 1, -1, b.bars[0][0], b.bars[0][1]), armR: reach(sx, yy, s, 1, 1, b.bars[1][0], b.bars[1][1]) }, o));
     X.restore();
     b.pedals.forEach(([px, py], i) => { const hx = sx + (i ? -16 : 16) * s; line([[hx, sy], [(hx + px) / 2 + 14, (sy + py) / 2], [px, py]], 40 * s, k.outfit === 'dress' ? k.skin : (k.pants || '#30406E')); ell(px + 6, py, 26 * s, 13 * s); fill([0.13, 0.11, 0.1]); });
     if (o.helmet !== false) { const [hx, hy, hw] = kidHeadAt(k, sx, yy); X.beginPath(); X.arc(hx, hy - hw * 0.15, hw * 1.18, PI, 2 * PI); X.closePath(); fill(o.helmetCol || [0.47, 0.62, 0.95]); rr(hx - hw * 1.2, hy - hw * 0.22, hw * 2.4, hw * 0.22, 6); fill(darken(C(o.helmetCol || [0.47, 0.62, 0.95]), 0.2)); }
@@ -2698,10 +2729,10 @@ const KIDS = (() => {
   }
   // the grown-up pushing the trolley, the child holding their other hand
   function withTrolley(c, x, y, t, walk = 0, load = 0) {
-    const k = KID(c), kx = x - 170, ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hx = x - 106 + sw, hy = y - 228, hd = [x + 134, y - 378];
-    drawKid(k, kx, ky, t, { walk, speed: 11, armR: reach(kx, ky, ks(k), 1, 1, hx, hy, -1), armL: [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] });
-    person(x, y, 1, AD(c), t, { walk, armL: reach(x, y, 1, 1, -1, hx, hy), armR: reach(x, y, 1, 1, 1, hd[0], hd[1], -1) });
-    trolley(x + 150, y, 1, load);
+    const k = KID(c), ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hh = handhold(AD(c), k, x, y, ky, -1), kx = hh.kx, hx = hh.hx + sw, hy = hh.hy, hd = [x + grip(AD(c)), y - 378];
+    drawKid(k, kx, ky, t, { walk, speed: 11, armR: reach(kx, ky, ks(k), 1, 1, hx, hy), armL: [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] });
+    person(x, y, 1, AD(c), t, { walk, armL: reach(x, y, 1, 1, -1, hx, hy), armR: reach(x, y, 1, 1, 1, hd[0], hd[1]) });
+    trolley(x + grip(AD(c)) + 16, y, 1, load);
     return { adult: adultTop(x, y), child: kidTop(k, kx, ky) };
   }
   // shoppers coming and going past the doors
@@ -2759,9 +2790,9 @@ const KIDS = (() => {
   }
   // the grown-up and the child walking hand in hand with the pet: a dog on a lead the child holds, or a cat in a carrier the grown-up carries
   function petWalk(c, x, y, t, walk) {
-    const k = KID(c), P = vetPet(c), kx = x + 160, ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hx = x + 106 + sw, hy = y - 228, isCat = P.type === 'cat';
+    const k = KID(c), P = vetPet(c), ky = y + 4, sw = walk ? 5 * Math.sin(t * 7) : 0, hh = handhold(AD(c), k, x, y, ky), kx = hh.kx, hx = hh.hx + sw, hy = hh.hy, isCat = P.type === 'cat';
     const ha = person(x, y, 1, AD(c), t, { walk, armL: isCat ? [0.1, 0.05] : [0.15 - 0.2 * walk * Math.sin(t * 7), 0.1], armR: reach(x, y, 1, 1, 1, hx, hy) });
-    const hk = drawKid(k, kx, ky, t, { walk, speed: 11, armL: reach(kx, ky, ks(k), 1, -1, hx, hy, -1), armR: isCat ? [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] : [0.6, 0.35] });
+    const hk = drawKid(k, kx, ky, t, { walk, speed: 11, armL: reach(kx, ky, ks(k), 1, -1, hx, hy), armR: isCat ? [0.25 + 0.25 * walk * Math.sin(t * 11), 0.2] : [0.6, 0.35] });
     if (isCat) carrier(ha.L[0], ha.L[1] + 200 * 0.62, 0.62, P, t);
     else { const dx = kx + 260, dy = y + 40; drawPet(P, dx, dy, 0.6, t, { walk, speed: 13 }); lead(hk.R, P, dx, dy, 0.6); }
     return { adult: adultTop(x, y), child: kidTop(k, kx, ky) };
@@ -2808,11 +2839,11 @@ const KIDS = (() => {
       return { adult: adultTop(150, 1700), child: kidTop(k, 560, 1440) };
     } },
     blocks: { label: 'Building a block tower', fn(c, t) {
-      hall(t); const k = KID(c), sk = ks(k), kx = 470, ky = 1730, bx = 700, base = 1728, sz = 66;
-      const cyc = t % 6.5, n = Math.min(6, 1 + Math.floor(cyc / 0.7)), fall = clamp((cyc - 4.6) / 0.8), cols = [CORAL, GOLD, [0.47, 0.7, 0.83], [0.55, 0.78, 0.5], [0.85, 0.55, 0.75], CORAL];
+      hall(t); const k = KID(c), sk = ks(k), bx = 700, base = 1728, sz = 52, kx = bx - sz / 2 - 210 * sk, ky = 1730;
+      const cyc = t % 6.5, n = Math.min(5, 1 + Math.floor(cyc / 0.8)), fall = clamp((cyc - 4.6) / 0.8), cols = [CORAL, GOLD, [0.47, 0.7, 0.83], [0.55, 0.78, 0.5], [0.85, 0.55, 0.75], CORAL];
       person(170, 1720, 1, AD(c), t, cyc > 4.8 ? clap(170, 1720, 1, 1, t) : { armR: [0.3, 0.2] });
       const top = [bx, base - n * sz], placing = cyc < 4.2;
-      drawKid(k, kx, ky, t, { armR: placing ? reach(kx, ky, sk, 1, 1, top[0] - 30, top[1] + 20, -1) : [2.5, 2.9 + 0.3 * Math.sin(t * 6)], armL: placing ? [0.3, 0.2] : [2.5, 2.8] });
+      drawKid(k, kx, ky, t, { armR: placing ? reach(kx, ky, sk, 1, 1, top[0] - sz / 2 - 4, clamp(top[1] + sz / 2, ky - 560 * sk, ky - 290 * sk)) : [2.5, 2.9 + 0.3 * Math.sin(t * 6)], armL: placing ? [0.3, 0.2] : [2.5, 2.8] });
       for (let i = 0; i < n; i++) {
         const wob = i * 0.012 * Math.sin(t * 9) * clamp((cyc - 3.8) / 0.8), d = ease(fall), dir = i % 2 ? 1 : -1;
         const x = bx + d * dir * (40 + i * 34) + wob * i * 40, y = base - (i + 0.5) * sz + d * (i * sz - (i % 3) * 6), r = d * dir * (0.5 + i * 0.3) + wob;
@@ -2836,24 +2867,24 @@ const KIDS = (() => {
       hall(t); const k = KID(c);
       person(780, 1690, 0.97, MUM2, t, { flip: -1, armR: [0.5 + 0.15 * Math.sin(t * 2), 1.0] });
       drawKid(EX(c, 0), 640, 1705, t, { flip: -1 });
-      const mx = 330, kx = 170, y = 1690, hx = 245, hy = y - 228;
+      const mx = 350, y = 1690, { hx, hy, kx } = handhold(AD(c), k, mx, y, y + 6, -1);
       person(mx, y, 1, AD(c), t, { armL: reach(mx, y, 1, 1, -1, hx, hy), armR: t > 1 ? wave(t) : [0.2, 0.1] });
-      drawKid(k, kx, y + 6, t, { armR: reach(kx, y + 6, ks(k), 1, 1, hx, hy, -1) });
+      drawKid(k, kx, y + 6, t, { armR: reach(kx, y + 6, ks(k), 1, 1, hx, hy) });
       return { adult: adultTop(mx, y), child: kidTop(k, kx, y + 6), friend: kidTop(EX(c, 0), 640, 1705) };
     } },
     busy: { label: 'Lots of people come in', fn(c, t) {
-      hall(t); const k = KID(c), q = crowd(c, t, 1.6);
+      hall(t); const k = KID(c), q = crowd(c, t, 1.6), { hx, hy, kx } = handhold(AD(c), k, 110, 1700, 1710);
       if (q > 0.5) { noise(760, 1180, t, ease((q - 0.5) / 0.5)); noise(900, 1280, t + 0.4, ease((q - 0.5) / 0.5)); }
-      person(110, 1700, 1, AD(c), t, { armR: reach(110, 1700, 1, 1, 1, 220, 1478) });
-      drawKid(k, 260, 1710, t, { smile: false, armL: reach(260, 1710, ks(k), 1, -1, 220, 1478, -1) });
-      return { adult: adultTop(110, 1700), child: kidTop(k, 260, 1710) };
+      person(110, 1700, 1, AD(c), t, { armR: reach(110, 1700, 1, 1, 1, hx, hy) });
+      drawKid(k, kx, 1710, t, { smile: false, armL: reach(kx, 1710, ks(k), 1, -1, hx, hy) });
+      return { adult: adultTop(110, 1700), child: kidTop(k, kx, 1710) };
     } },
     ears: { label: 'Too loud: covering ears', fn(c, t) {
       hall(t); crowd(c, 99, 1, 0.72, 1500); noise(780, 1150, t, 0.7);
-      const k = KID(c), kx = 400, ky = 1720, [hx, hy, hw] = kidHeadAt(k, kx, ky), s = ks(k);
+      const k = KID(c), s = ks(k), kx = 400 + 130 * s, ky = 1720, [hx, hy, hw] = kidHeadAt(k, kx, ky + (k.chair ? 92 * s : 0));
       // Mumma stands close with a hand on his shoulder
-      person(230, 1710, 1, AD(c), t, { armR: reach(230, 1710, 1, 1, 1, kx - 30, ky - 420 * s + 6 * Math.sin(t * 2)), armL: [0.2, 0.1] });
-      const hh = drawKid(k, kx, ky, t, { smile: false, eyesClosed: t % 3 > 1.2 && t % 3 < 2.2, armL: reach(kx, ky, s, 1, -1, hx - hw + 8, hy + 2, -1), armR: reach(kx, ky, s, 1, 1, hx + hw - 8, hy + 2, -1) });
+      person(230, 1710, 1, AD(c), t, { armR: reach(230, 1710, 1, 1, 1, ...touch(AD(c), k, 230, 1710, kx, ky)), armL: [0.2, 0.1] });
+      const hh = drawKid(k, kx, ky, t, { smile: false, eyesClosed: t % 3 > 1.2 && t % 3 < 2.2, armL: reach(kx, ky, s, 1, -1, hx - hw + 8, hy + 2), armR: reach(kx, ky, s, 1, 1, hx + hw - 8, hy + 2) });
       // hands over the ears sit on top of the hair
       [hh.L, hh.R].forEach(h => { circ(h[0], h[1], 21 * s); fill(k.skin); });
       return { adult: adultTop(230, 1710), child: kidTop(k, kx, ky) };
@@ -2865,14 +2896,14 @@ const KIDS = (() => {
       drawKid(EX(c, 0), 800, 1520, t, { s: 0.75, armL: [2.4, 2.8], armR: [2.4, 2.8 + 0.3 * Math.sin(t * 6)] }); drawKid(EX(c, 2), 930, 1525, t + 1, { s: 0.75, flip: -1 }); ball(860, 1430 - 120 * Math.abs(Math.sin(t * 2.2)), 18, GOLD);
       // up close: Mumma and the child rolling a ball between them
       // up close: Mumma and the child gently tossing a ball between them
-      const k = KID(c), mx = 200, kx = 520, y = 1740, sk = ks(k), A = [318, 1450], B = [458, 1588];
+      const k = KID(c), mx = 200, sk = ks(k), kx = 560 + 200 * sk, y = 1740, A = [375, 1480 + (AD(c).chair ? 80 : 0)], B = [560, 1746 + (k.chair ? 92 * sk : 0) - 265 * sk];
       const per = 2.4, ph = (t % per) / per, toKid = Math.floor(t / per) % 2 === 0, fl = clamp((ph - 0.25) / 0.5), u = ease(fl);
       const from = toKid ? A : B, to = toKid ? B : A, bx = lerp(from[0], to[0], u), by = lerp(from[1], to[1], u) - 150 * Math.sin(fl * PI);
       const near = (P, w) => [lerp(P[0] + (P === A ? -24 : 24), bx, w), lerp(P[1] + 30, by, w)];
       const mHold = toKid ? 1 - fl : fl, kHold = toKid ? fl : 1 - fl;
-      person(mx, y, 1, AD(c), t, { armL: [0.2, 0.1], armR: reach(mx, y, 1, 1, 1, ...near(A, mHold > 0.5 ? 1 : 0.2), -1) });
-      const kh = near(B, kHold > 0.5 ? 1 : 0.2);
-      drawKid(k, kx, y + 6, t, { flip: -1, armR: reach(kx, y + 6, sk, -1, 1, kh[0] - 14, kh[1], -1), armL: reach(kx, y + 6, sk, -1, -1, kh[0] + 14, kh[1] + 4, -1) });
+      person(mx, y, 1, AD(c), t, { armL: [0.2, 0.1], armR: reach(mx, y, 1, 1, 1, ...near(A, mHold ** 3)) });
+      const kh = near(B, kHold ** 3);
+      drawKid(k, kx, y + 6, t, { flip: -1, armR: reach(kx, y + 6, sk, -1, 1, kh[0] - 4, kh[1]), armL: [0.25, 0.15] });
       ball(bx, by, 30, CORAL);
       if (t > 1) hearts(360, 1180, t, 1);
       return { adult: adultTop(mx, y), child: kidTop(k, kx, y + 6) };
@@ -2883,27 +2914,27 @@ const KIDS = (() => {
       return pair(c, lerp(260, 1250, q), 1720, t, q > 0 && q < 1 ? 1 : 0, { kidWave: true });
     } },
     hook: { label: 'Bag on the hook', fn(c, t) {
-      classroom(t); const k = KID(c), kx = 470, ky = 1720, s = ks(k), u = ease(clamp((t - 0.6) / 1.2));
-      const hand = [lerp(kx + 70, 480, u), lerp(1560, HOOKS_Y + 6, u)];
+      classroom(t); const k = KID(c), s = ks(k), kx = 480 - 150 * s, ky = 1720, u = ease(clamp((t - 0.6) / 1.2));
+      const top = [480 - kx - 72 * s, Math.max(HOOKS_Y + 6, ky - 600 * s) - ky + 426 * s], ang = lerp(0.35, Math.atan2(top[0], top[1]), u), len = lerp(205 * s, Math.hypot(...top), u * u), hand = [kx + 72 * s + len * Math.sin(ang), ky - 426 * s + len * Math.cos(ang)]; // the bag swings up in an arc
       person(800, 1720, 1, AD(c), t, { flip: -1, armR: [0.3, 0.2] });
-      drawKid(k, kx, ky, t, { armR: reach(kx, ky, s, 1, 1, hand[0], hand[1], -1), armL: [0.2, 0.1] });
+      drawKid(k, kx, ky, t, { armR: reach(kx, ky, s, 1, 1, hand[0], hand[1]), armL: [0.2, 0.1] });
       rr(hand[0] - 26, hand[1] + 4, 52, 66, 12); fill(CORAL); circ(hand[0], hand[1], 20 * s); fill(k.skin);
       return { adult: adultTop(800, 1720), child: kidTop(k, kx, ky) };
     } },
     goodbye: { label: 'Saying goodbye at the door', helper: true, fn(c, t) {
-      classroom(t); const k = KID(c), hp = HP(c), kx = 560, tx = 760, y = 1720, s = ks(k);
-      const q = ease(clamp((t - 1.8) / 2.2)), ax = lerp(400, 150, q), m = q > 0 && q < 0.98 ? 1 : 0;
+      classroom(t); const k = KID(c), hp = HP(c), tx = 780, y = 1720, s = ks(k), hh = handhold(hp, k, tx, y, y + 4, -1), kx = hh.kx;
+      const q = ease(clamp((t - 1.8) / 2.2)), a0 = Math.min(400, kx - 130 - 190 * s), ax = lerp(a0, Math.min(150, a0 - 90), q), m = q > 0 && q < 0.98 ? 1 : 0;
       person(ax, y, 1, AD(c), t, { flip: -1, walk: m, armR: t < 1.9 || !m ? wave(t) : [0.2, 0.1] });
-      const hx = kx + 90, hy = y - 228;
+      const hx = hh.hx, hy = hh.hy;
       person(tx, y, 0.98, hp, t, { flip: -1, armR: reach(tx, y, 0.98, -1, 1, hx, hy) });
-      drawKid(k, kx, y + 4, t, { armR: reach(kx, y + 4, s, 1, 1, hx, hy, -1), armL: wave(t, 1) });
+      drawKid(k, kx, y + 4, t, { armR: reach(kx, y + 4, s, 1, 1, hx, hy), armL: wave(t, 1) });
       return { adult: adultTop(ax, y), child: kidTop(k, kx, y + 4), helper: adultTop(tx, y, 0.98) };
     } },
     mattime: { label: 'Story time on the mat', helper: true, fn(c, t) {
       classroom(t); const k = KID(c), hp = HP(c);
       rr(60, 1600, 720, 230, 30); fill([0.47, 0.7, 0.83], 0.55); rr(90, 1625, 660, 180, 24); fill([0.99, 0.95, 0.89], 0.5);
       const tx = 900, ty = 1720, bx = 800, by = 1380 + 4 * Math.sin(t * 1.4);
-      person(tx, ty, 1, hp, t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, bx - 40, by + 30, -1), armL: reach(tx, ty, 1, -1, -1, bx + 40, by + 30, -1) });
+      person(tx, ty, 1, hp, t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, bx - 40, by + 30), armL: reach(tx, ty, 1, -1, -1, bx + 40, by + 30) });
       X.save(); X.translate(bx, by); X.rotate(-0.08); rr(-90, -60, 180, 120, 8); fill(CORAL); rect(-82, -52, 80, 104, [1, 1, 1]); rect(2, -52, 80, 104, [1, 1, 1]); circ(-42, -12, 18); fill(GOLD); line([[20, -20], [62, -20]], 5, [0.6, 0.6, 0.65]); line([[20, 0], [62, 0]], 5, [0.6, 0.6, 0.65]); X.restore();
       sitKid(EX(c, 0), 200, 1700, t + 0.4, { armL: [0.5, 1.2], armR: [0.5, 1.2] }); sitKid(EX(c, 2), 600, 1700, t + 0.9, { armL: [0.5, 1.2], armR: [0.5, 1.2] });
       sitKid(EX(c, 1), 290, 1790, t, { armL: [0.5, 1.2], armR: [0.5, 1.2] }); sitKid(k, 470, 1790, t, { armL: [0.5, 1.2], armR: t % 4 > 2 ? [2.6, 3] : [0.5, 1.2] });
@@ -2911,48 +2942,48 @@ const KIDS = (() => {
     } },
     lunch: { label: 'Lunch with the other kids', fn(c, t) {
       classroom(t); const k = KID(c);
-      [[260, EX(c, 0)], [440, k], [620, EX(c, 1)], [800, EX(c, 2)]].forEach(([x, kk], i) => { const s = ks(kk); const bite = kk === k && t % 3 > 1.5; drawKid(kk, x, 1580, t + i * 0.3, { armL: reach(x, 1580, s, 1, -1, x - 40, 1450, -1), armR: bite ? reach(x, 1580, s, 1, 1, x + 20, 1580 - s * 520, -1) : reach(x, 1580, s, 1, 1, x + 40, 1450, -1) }); });
+      [[260, EX(c, 0)], [440, k], [620, EX(c, 1)], [800, EX(c, 2)]].forEach(([x, kk], i) => { const s = ks(kk), y = Math.max(1580, 1450 + 225 * s), cy = t % 3, bite = kk === k ? ease(clamp((cy - 1.3) / 0.5)) * (1 - ease(clamp((cy - 2.4) / 0.5))) : 0; drawKid(kk, x, y, t + i * 0.3, { armL: reach(x, y, s, 1, -1, x - 72 * s, 1450), armR: reach(x, y, s, 1, 1, x + lerp(72, 46, bite) * s, lerp(1450, kidMouth(kk, x, y)[1] + 86 * s, bite)) }); });
       clothTable(150, 920, 1450, 1720);
       [[260, CORAL], [440, [0.47, 0.7, 0.83]], [620, GOLD], [800, [0.55, 0.78, 0.5]]].forEach(([x, col]) => { rr(x - 50, 1420, 100, 40, 8); fill(col); circ(x - 20, 1418, 12); fill([0.95, 0.55, 0.22]); rr(x + 2, 1406, 30, 16, 6); fill([0.93, 0.85, 0.6]); });
       return { adult: [300, 1000], child: kidTop(k, 440, 1580) };
     } },
     pickup: { label: 'Pick-up: they come back', fn(c, t) {
       classroom(t); const k = KID(c), s = ks(k), y = 1720;
-      const q = ease(clamp(t / 1.8)), ax = lerp(120, 400, q), kx = lerp(860, 560, ease(clamp((t - 0.6) / 1.4))), m = q < 0.98 ? 1 : 0, hug = t > 2.1;
-      person(ax, y, 1, AD(c), t, { walk: m, armL: hug ? reach(ax, y, 1, 1, -1, kx - 30, y - 240, -1) : [0.2, 0.1], armR: hug ? reach(ax, y, 1, 1, 1, kx + 20, y - 220, -1) : [0.2, 0.1] });
-      drawKid(k, kx, y + 4, t, { flip: -1, walk: !hug && t > 0.6 ? 1.3 : 0, speed: 13, armL: hug ? reach(kx, y + 4, s, -1, -1, ax + 40, y - 330) : [2.6, 2.9], armR: hug ? reach(kx, y + 4, s, -1, 1, ax + 70, y - 300) : [2.6, 3.0] });
+      const q = ease(clamp(t / 1.8)), ax = lerp(120, 400, q), kx = lerp(860, 540 + 130 * s, ease(clamp((t - 0.6) / 1.4))), m = q < 0.98 ? 1 : 0, hug = t > 2.1;
+      person(ax, y, 1, AD(c), t, { walk: m, armL: [0.2, 0.1], armR: hug ? reach(ax, y, 1, 1, 1, ...touch(AD(c), k, ax, y, kx, y + 4)) : [0.2, 0.1] });
+      drawKid(k, kx, y + 4, t, { flip: -1, walk: !hug && t > 0.6 ? 1.3 : 0, speed: 13, armL: hug ? [0.2, 0.1] : [2.6, 2.9], armR: hug ? reach(kx, y + 4, s, -1, 1, ax + 62, y + 4 - (k.chair ? 330 : 430) * s) : [2.6, 3.0] });
       if (hug) hearts((ax + kx) / 2, 1150, t - 2.1, 2);
       return { adult: adultTop(ax, y), child: kidTop(k, kx, y + 4) };
     } },
     share: { label: 'Sharing a toy', pair: true, fn(c, t, p, st) {
-      lounge(t, c); const k = KID(c), sb = PAL(c, st), kx = 330, sx = 700, y = 1760, sk = ks(k), ss = ks(sb);
-      const u = ease(clamp((t - 1) / 1.4)), ty = 1500 - 40 * Math.sin(u * PI), tx = lerp(sx - 110, kx + 100, u);
-      drawKid(sb, sx, y, t + 0.5, { flip: -1, armR: reach(sx, y, ss, -1, 1, tx + 20, ty + 30, -1), armL: [0.2, 0.1] });
-      drawKid(k, kx, y + 6, t, { armR: u > 0.4 ? reach(kx, y + 6, sk, 1, 1, tx - 20, ty + 34, -1) : [0.6, 0.6], armL: [0.2, 0.1] });
+      lounge(t, c); const k = KID(c), sb = PAL(c, st), sk = ks(k), ss = ks(sb), kx = 480 - 210 * sk, sx = 560 + 210 * ss, y = 1760;
+      const u = ease(clamp((t - 1) / 1.4)), ty = 1500 - 40 * Math.sin(u * PI), tx = lerp(560, 480, u);
+      drawKid(sb, sx, y, t + 0.5, { flip: -1, armR: u < 0.7 ? reach(sx, y, ss, -1, 1, tx + 24, ty + 30) : [0.3, 0.2], armL: [0.2, 0.1] });
+      drawKid(k, kx, y + 6, t, { armR: reach(kx, y + 6, sk, 1, 1, u > 0.3 ? tx - 24 : 440, ty + 34), armL: [0.2, 0.1] });
       teddy(tx, ty + 40, 0.9, 0.15 * Math.sin(t * 2));
       if (t > 2.6) hearts(520, 1250, t - 2.6, 1);
       return { adult: [300, 1000], child: kidTop(k, kx, y + 6), sibling: kidTop(sb, sx, y), friend: kidTop(sb, sx, y) };
     } },
     tug: { label: 'Both want the same toy', pair: true, fn(c, t, p, st) {
-      lounge(t, c); const k = KID(c), sb = PAL(c, st), kx = 330, sx = 720, y = 1760, sk = ks(k), ss = ks(sb), pull = 26 * Math.sin(t * 4), mx = 525 + pull, my = 1540;
-      drawKid(sb, sx, y, t, { flip: -1, smile: false, armR: reach(sx, y, ss, -1, 1, mx + 50, my, -1), armL: reach(sx, y, ss, -1, -1, mx + 70, my + 6, -1) });
-      drawKid(k, kx, y + 6, t, { smile: false, armR: reach(kx, y + 6, sk, 1, 1, mx - 50, my, -1), armL: reach(kx, y + 6, sk, 1, -1, mx - 70, my + 6, -1) });
+      lounge(t, c); const k = KID(c), sb = PAL(c, st), sk = ks(k), ss = ks(sb), pull = 18 * Math.sin(t * 4), mx = 525 + pull, my = 1540, kx = 475 - 225 * sk, sx = 575 + 225 * ss, y = 1760;
+      drawKid(sb, sx, y, t, { flip: -1, smile: false, armR: reach(sx, y, ss, -1, 1, mx + 54, my), armL: [0.25, 0.2] });
+      drawKid(k, kx, y + 6, t, { smile: false, armR: reach(kx, y + 6, sk, 1, 1, mx - 54, my), armL: [0.25, 0.2] });
       truck(mx, my + 34, 0.9);
       const [hx1, hy1] = kidTop(k, kx, y + 6), [hx2, hy2] = kidTop(sb, sx, y); cross(hx1, hy1 - 30, t); cross(hx2, hy2 - 30, t + 1);
       return { adult: [300, 1000], child: [hx1, hy1], sibling: [hx2, hy2], friend: [hx2, hy2] };
     } },
     breathe: { label: 'Taking a big breath', fn(c, t) {
-      lounge(t, c); const k = KID(c), kx = 520, y = 1760, sk = ks(k), br = 0.5 - 0.5 * Math.cos(t * 1.6), [hx, hy] = kidHeadAt(k, kx, y);
-      person(260, y - 10, 1, AD(c), t, { armR: reach(260, y - 10, 1, 1, 1, kx - 40, y - 420 * sk), armL: [0.2, 0.1] });
+      lounge(t, c); const k = KID(c), sk = ks(k), kx = 400 + 150 * sk, y = 1760, br = 0.5 - 0.5 * Math.cos(t * 1.6), [hx, hy] = kidHeadAt(k, kx, y);
+      person(260, y - 10, 1, AD(c), t, { armR: reach(260, y - 10, 1, 1, 1, ...touch(AD(c), k, 260, y - 10, kx, y)), armL: [0.2, 0.1] });
       drawKid(k, kx, y, t, { eyesClosed: br > 0.5, bob: 6 * br, armL: [0.3 + 1.2 * br, 0.4 + 1.6 * br], armR: [0.3 + 1.2 * br, 0.4 + 1.6 * br] });
       for (let i = 0; i < 3; i++) { const r = 60 + i * 50 + 50 * br; circ(hx, hy - 10, r); X.lineWidth = 5; X.strokeStyle = css([0.47, 0.7, 0.83], 0.35 - i * 0.1); X.stroke(); }
       return { adult: adultTop(260, y - 10), child: kidTop(k, kx, y) };
     } },
     sorry: { label: 'Saying sorry, a hug', pair: true, fn(c, t, p, st) {
-      lounge(t, c); const k = KID(c), sb = PAL(c, st), sk = ks(k), ss = ks(sb), y = 1760, kx = 450, sx = 620;
-      const ksh = [kx + 30, y - 420 * sk], ssh = [sx - 30, y - 420 * ss];
-      drawKid(sb, sx, y, t + 0.3, { flip: -1, armR: reach(sx, y, ss, -1, 1, ksh[0] - 10, ksh[1] + 10), armL: reach(sx, y, ss, -1, -1, ksh[0] + 20, ksh[1] + 30, -1) });
-      drawKid(k, kx, y + 6, t, { armR: reach(kx, y + 6, sk, 1, 1, ssh[0] + 10, ssh[1] + 14), armL: reach(kx, y + 6, sk, 1, -1, ssh[0] - 20, ssh[1] + 30, -1) });
+      lounge(t, c); const k = KID(c), sb = PAL(c, st), sk = ks(k), ss = ks(sb), y = 1760, kx = 540 - 72 * sk - 60 * sk, sx = 540 + 72 * ss + 60 * ss;
+      const ksh = [kx + 66 * sk, y + (k.chair ? 92 * sk : 0) - 405 * sk], ssh = [sx - 66 * ss, Math.max(y - 380 * ss, y - 520 * sk)];
+      drawKid(sb, sx, y, t + 0.3, { flip: -1, armR: reach(sx, y, ss, -1, 1, ksh[0], ksh[1]), armL: [0.2, 0.1] });
+      drawKid(k, kx, y + 6, t, { armR: reach(kx, y + 6, sk, 1, 1, ssh[0], ssh[1]), armL: [0.2, 0.1] });
       teddy(240, 1780, 0.8);
       hearts(535, 1250, t, 2);
       return { adult: [300, 1000], child: kidTop(k, kx, y + 6), sibling: kidTop(sb, sx, y), friend: kidTop(sb, sx, y) };
@@ -2961,32 +2992,33 @@ const KIDS = (() => {
       ROOMSEL = 0; room(PARK, t, { window: 'day' }); ROOMSEL = null; HATS_OFF = false;
       const ad = AD(c), b = BB(c), mx = 380, my = 1700, h = person(mx, my, 1, ad, t, { armL: [0.25, -1.5], armR: [0.25, -1.5] });
       cradle(c, h, 1, b, t, ad);
-      const k = KID(c), kx = 690, ky = 1720, sk = ks(k), stroke = 10 * Math.sin(t * 1.8);
-      drawKid(k, kx, ky, t, { flip: -1, armR: reach(kx, ky, sk, -1, 1, 500 + stroke, 1400, -1), armL: [0.2, 0.1] });
+      const k = KID(c), sk = ks(k), rise = k.chair ? 0 : Math.max(0, 1720 - 426 * sk - 1440), kx = 520 + (k.chair ? 140 : 200) * sk, ky = 1720 - rise, stroke = 8 * Math.sin(t * 1.8);
+      if (rise > 12) { rr(kx - 62, ky, 124, 18, 8); fill([0.72, 0.55, 0.38]); [-46, 46].forEach(a => rect(kx + a - 7, ky + 16, 14, rise - 10, [0.62, 0.46, 0.32])); }
+      drawKid(k, kx, ky, t, { flip: -1, armR: reach(kx, ky, sk, -1, 1, 512 + stroke, 1410), armL: [0.2, 0.1] });
       for (let i = 0; i < 3; i++) { const a = 0.5 + 0.5 * Math.sin(t * 3 + i * 2); X.save(); X.globalAlpha = a; X.translate(540 + i * 30, 1300 - i * 40); X.rotate(t + i); X.beginPath(); for (let j = 0; j < 8; j++) { const r = j % 2 ? 6 : 16, aa = j * PI / 4; X.lineTo(Math.cos(aa) * r, Math.sin(aa) * r); } X.closePath(); fill(GOLD); X.restore(); }
       return { adult: adultTop(mx, my), child: kidTop(k, kx, ky) };
     } },
     baby_quiet: { label: 'Quiet while the baby sleeps', fn(c, t) {
       ROOMSEL = 6; room(PARK, t, { window: 'dusk' }); ROOMSEL = null; HATS_OFF = false;
-      const b = BB(c), k = KID(c), kx = 300, ky = 1740, sk = ks(k), [hx, hy] = kidHeadAt(k, kx, ky);
+      const b = BB(c), k = KID(c), kx = 300, ky = 1740, sk = ks(k), [hx, hy] = kidMouth(k, kx, ky);
       // a bassinet with the baby asleep
       rr(560, 1440, 380, 170, 60); fill([0.95, 0.93, 0.88]); [600, 900].forEach(x => line([[x, 1600], [x - 20 * Math.sign(x - 750), 1740]], 12, [0.62, 0.46, 0.33]));
       ell(740, 1452, 150, 30); fill(b.blanket || '#BFD9EA'); circ(660, 1440, 34); fill(b.skin);
       X.beginPath(); X.arc(660, 1432, 34, PI * 1.05, PI * 1.95); X.lineWidth = 8; X.strokeStyle = css(C(b.hairCol)); X.stroke();
       [-1, 1].forEach(sd => { X.beginPath(); X.arc(660 + sd * 12, 1442, 6, 0.1 * PI, 0.9 * PI); X.lineWidth = 3; X.strokeStyle = css([0.2, 0.15, 0.15]); X.stroke(); });
       for (let i = 0; i < 3; i++) { const q = (t * 0.35 + i / 3) % 1; X.font = `700 ${34 + 8 * i}px Poppins, sans-serif`; X.textAlign = 'left'; X.fillStyle = css([1, 1, 1], Math.sin(q * PI) * 0.85); X.fillText('z', 700 + 26 * i + 30 * q, 1380 - 140 * q); }
-      const hh = drawKid(k, kx, ky, t, { armR: reach(kx, ky, sk, 1, 1, hx + 6, hy + 36, -1), armL: [0.2, 0.1] });
-      rr(hh.R[0] - 4, hh.R[1] - 34, 9, 34, 4); fill(k.skin); circ(hh.R[0], hh.R[1], 18 * sk); fill(k.skin);
+      const hh = drawKid(k, kx, ky, t, { armR: reach(kx, ky, sk, 1, 1, hx + 26 * sk, hy + 78 * sk), armL: [0.2, 0.1] });
+      line([[hh.R[0], hh.R[1]], [hx + 4 * sk, hy + 8 * sk]], 17 * sk, k.skin); circ(hh.R[0], hh.R[1], 18 * sk); fill(k.skin);
       return { adult: [300, 1000], child: kidTop(k, kx, ky) };
     } },
     // ---- the doctor and the dentist
     waiting: { label: 'In the waiting room', fn(c, t) {
-      clinic(t, true); const k = KID(c), ad = AD(c);
+      clinic(t, true); const k = outOfChair(KID(c)), ad = AD(c);
       [180, 420, 640].forEach(x => chair(x, 1500, 170, [0.47, 0.7, 0.83]));
       seated(ad, 180, 1500, 1, t, { armR: [0.4, 0.9], armL: [0.2, 0.3] });
       const sk = ks(k), [hx] = kidHeadAt(k, 420, 1500 + 262 * sk);
-      seatKid(k, 420, 1500, t, { armL: reach(420, 1500 + 262 * sk, sk, 1, -1, 400, 1440, -1), armR: reach(420, 1500 + 262 * sk, sk, 1, 1, 450, 1440, -1) });
-      rr(372, 1400, 96, 70, 6); fill(CORAL); rect(420, 1404, 3, 62, [1, 1, 1], 0.7);
+      seatKid(k, 420, 1500, t, { armL: reach(420, 1500 + 262 * sk, sk, 1, -1, 372, 1482), armR: reach(420, 1500 + 262 * sk, sk, 1, 1, 468, 1482) });
+      rr(372, 1424, 96, 70, 6); fill(CORAL); rect(419, 1428, 3, 62, [1, 1, 1], 0.7); [372, 468].forEach(bx => { circ(bx, 1482, 18 * sk); fill(k.skin); });
       const ty = TOY(c); if (ty) toy(ty, 640, 1436, 1.2);
       return { adult: [180, 1500 - 330], child: kidTop(k, 420, 1500 + 262 * sk) };
     } },
@@ -2996,7 +3028,7 @@ const KIDS = (() => {
       const ky = seatY + 262 * sk; seatKid(k, kx, seatY, t, { armL: [0.25, 0.15], armR: [0.25, 0.15] });
       const ear = t % 5 > 2.5, [hx, hy, hw] = kidHeadAt(k, kx, ky), chest = [kx - 6, seatY - 120 * sk];
       const target = ear ? [hx + hw + 26, hy] : chest, dx = 790;
-      const h = person(dx, 1720, 1, dr, t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, target[0] + 20, target[1] + 10, -1), armL: [0.2, 0.1] });
+      const h = person(dx, 1720, 1, dr, t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, target[0] + 20, target[1] + 10), armL: [0.2, 0.1] });
       line([[dx - 20, 1290], [dx - 40, 1330], [dx, 1360], [dx + 30, 1330], [dx + 20, 1290]], 5, [0.3, 0.3, 0.34]);
       if (ear) { rr(h.R[0] - 50, h.R[1] - 10, 50, 18, 8); fill([0.2, 0.2, 0.24]); circ(h.R[0] - 52, h.R[1] - 1, 8); fill(GOLD); }
       else { line([[dx, 1360], [h.R[0], h.R[1]]], 5, [0.3, 0.3, 0.34]); circ(h.R[0] - 14, h.R[1], 14); fill([0.75, 0.76, 0.8]); }
@@ -3006,10 +3038,11 @@ const KIDS = (() => {
       clinic(t, false); const k = KID(c), ad = AD(c), dr = coat(HP(c)), sk = ks(k), kx = 520, seatY = 1440, ky = seatY + 262 * sk;
       examBed(kx, seatY);
       const arm = [kx + 92 * sk, seatY - 150 * sk], done = t > 3.2, close = ease(clamp((t - 1.2) / 0.8)) * (1 - ease(clamp((t - 2.8) / 0.4)));
-      person(250, 1720, 1, ad, t, { armR: reach(250, 1720, 1, 1, 1, kx - 80 * sk, seatY - 100 * sk, -1), armL: [0.2, 0.1] });
-      seatKid(k, kx, seatY, t, { eyesClosed: t > 1.4 && t < 3, armL: reach(kx, ky, sk, 1, -1, kx - 80 * sk, seatY - 96 * sk, -1), armR: [0.3, 0.2] });
-      const dx = 800, nx = lerp(arm[0] + 120, arm[0] + 22, close), ny = arm[1] - 6;
-      person(dx, 1720, 1, dr, t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, nx + 70, ny + 6, -1), armL: [0.2, 0.1] });
+      const ax = Math.min(250, kx - 190 * sk - 185);
+      person(ax, 1720, 1, ad, t, { armR: reach(ax, 1720, 1, 1, 1, kx - 190 * sk, seatY - 104 * sk), armL: [0.2, 0.1] });
+      seatKid(k, kx, seatY, t, { eyesClosed: t > 1.4 && t < 3, armL: reach(kx, ky, sk, 1, -1, kx - 190 * sk, seatY - 100 * sk), armR: [0.3, 0.2] });
+      const dx = 890, nx = lerp(arm[0] + 70, arm[0] + 22, close), ny = arm[1] - 6;
+      person(dx, 1720, 1, dr, t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, nx + 70, ny + 6), armL: [0.2, 0.1] });
       if (!done) { X.save(); X.translate(nx, ny); rr(0, -9, 60, 18, 6); fill([0.95, 0.97, 1]); rect(8, -6, 34, 12, [0.6, 0.85, 0.95]); rect(58, -3, 24, 6, [0.6, 0.6, 0.65]); line([[-26, 0], [0, 0]], 3, [0.7, 0.7, 0.75]); X.restore(); }
       else { X.save(); X.translate(arm[0], arm[1]); X.rotate(0.3); rr(-20, -9, 40, 18, 6); fill([0.95, 0.75, 0.6]); X.restore(); hearts(kx, 1180, t - 3.2, 1); }
       for (let i = 0; i < 3; i++) if (t > 1.2 && t < 3) { const r = 60 + i * 40 + 30 * Math.sin(t * 1.6); const [hx, hy] = kidHeadAt(k, kx, ky); circ(hx, hy, r); X.lineWidth = 4; X.strokeStyle = css([0.47, 0.7, 0.83], 0.3 - i * 0.08); X.stroke(); }
@@ -3051,8 +3084,8 @@ const KIDS = (() => {
       X.save(); X.translate(600, 1500); X.rotate(-tilt); rr(-60, -400, 160, 420, 50); fill([0.3, 0.62, 0.66]); X.restore(); rr(560, 1460, 360, 70, 30); fill([0.3, 0.62, 0.66]);
       X.save(); X.translate(640, 1480); X.rotate(-tilt); drawKid(k, 0, 262 * sk - 14, t, { smile: false, armL: [0.2, 0.1], armR: [0.2, 0.1] }); X.restore();
       [-1, 1].forEach(sd => { line([[700, 1500], [860, 1490 + sd * 8]], 40 * sk, k.outfit === 'dress' ? k.skin : (k.pants || '#30406E')); ell(870, 1490 + sd * 8, 28 * sk, 12 * sk); fill([0.13, 0.11, 0.1]); });
-      const dx = 330, wig = 8 * Math.sin(t * 4), mouth = [500, 1330];
-      const h = person(dx, 1720, 1, dn, t, { armR: reach(dx, 1720, 1, 1, 1, mouth[0] - 40, mouth[1] + 20 + wig, -1), armL: [0.2, 0.1] }); rect(dx - 34, 1236, 68, 30, [0.7, 0.88, 0.95]);
+      const dx = 262, wig = 8 * Math.sin(t * 4), mouth = [500, 1330];
+      const h = person(dx, 1720, 1, dn, t, { armR: reach(dx, 1720, 1, 1, 1, mouth[0] - 40, mouth[1] + 20 + wig), armL: [0.2, 0.1] }); rect(dx - 34, 1236, 68, 30, [0.7, 0.88, 0.95]);
       line([[h.R[0], h.R[1]], [mouth[0] - 6, mouth[1] + wig]], 6, [0.7, 0.72, 0.76]); circ(mouth[0], mouth[1] + wig, 12); fill([0.85, 0.9, 0.95]);
       X.font = '700 46px Poppins, sans-serif'; X.textAlign = 'center'; const n = 1 + Math.floor(t * 1.2) % 10; X.fillStyle = css(NAVY, 0.85); X.fillText(String(n), 760, 1150 - 20 * ((t * 1.2) % 1));
       return { adult: [300, 1000], child: [640, 1130], helper: adultTop(dx, 1720) };
@@ -3063,10 +3096,10 @@ const KIDS = (() => {
       for (let i = 0; i < 8; i++) { const x = 30 + i * 130; rr(x, 640, 120, 800, 8); fill(i % 2 ? [0.47, 0.7, 0.83] : [0.42, 0.64, 0.78]); [700, 720, 740].forEach(y => line([[x + 30, y], [x + 90, y]], 5, [1, 1, 1], 0.5)); rr(x + 92, 1000, 12, 50, 6); fill([0.9, 0.92, 0.95]); }
       rr(80, 1500, 920, 40, 14); fill([0.72, 0.55, 0.38]); [140, 940].forEach(x => rect(x - 12, 1540, 24, 130, [0.6, 0.6, 0.64]));
       rr(800, 1420, 150, 90, 24); fill(CORAL); line([[830, 1430], [850, 1380], [900, 1380], [920, 1430]], 8, darken(C(CORAL), 0.2));
-      const k = swimmers(KID(c)), kx = 580, ky = 1720, sk = ks(k), [hx, hy, hw] = kidHeadAt(k, kx, ky + (k.chair ? 92 * sk : 0)), on = t > 1.8;
+      const k = swimmers(KID(c)), sk = ks(k), kx = 390 + 150 * sk, ky = 1720, [hx, hy, hw] = kidHeadAt(k, kx, ky + (k.chair ? 92 * sk : 0)), on = t > 1.8;
       rr(170, 1460, 170, 46, 14); fill(GOLD); rect(170, 1476, 170, 12, CORAL);
-      person(260, 1720, 1, AD(c), t, { armR: reach(260, 1720, 1, 1, 1, kx - 60 * sk, ky + (k.chair ? 92 * sk : 0) - 400 * sk), armL: [0.2, 0.1] });
-      drawKid(k, kx, ky, t, on ? { armL: [0.2, 0.1], armR: wave(t) } : { armL: reach(kx, ky + (k.chair ? 92 * sk : 0), sk, 1, -1, hx - hw, hy, -1), armR: reach(kx, ky + (k.chair ? 92 * sk : 0), sk, 1, 1, hx + hw, hy, -1) });
+      person(260, 1720, 1, AD(c), t, { armR: reach(260, 1720, 1, 1, 1, ...touch(AD(c), k, 260, 1720, kx, ky)), armL: [0.2, 0.1] });
+      drawKid(k, kx, ky, t, on ? { armL: [0.2, 0.1], armR: wave(t) } : { armL: reach(kx, ky + (k.chair ? 92 * sk : 0), sk, 1, -1, hx - hw, hy), armR: reach(kx, ky + (k.chair ? 92 * sk : 0), sk, 1, 1, hx + hw, hy) });
       goggles(k, kx, ky + (k.chair ? 92 * sk : 0));
       return { adult: adultTop(260, 1720), child: kidTop(k, kx, ky) };
     } },
@@ -3085,13 +3118,13 @@ const KIDS = (() => {
       person(170, 1210, 0.8, AD(c), t, clap(170, 1210, 0.8, 1, t));
       const k = swimmers(KID(c), true), zs = 1.4, sk = ks(k, zs), kx = 520, yy = edge + 262 * sk;
       X.save(); X.beginPath(); X.rect(0, 0, W, edge + 4); X.clip();
-      drawKid(k, kx, yy, t, { s: zs, armL: reach(kx, yy, sk, 1, -1, kx - 90 * sk, edge - 4, -1), armR: reach(kx, yy, sk, 1, 1, kx + 90 * sk, edge - 4, -1) });
+      drawKid(k, kx, yy, t, { s: zs, armL: reach(kx, yy, sk, 1, -1, kx - 90 * sk, edge - 4), armR: reach(kx, yy, sk, 1, 1, kx + 90 * sk, edge - 4) });
       X.restore(); goggles(k, kx, yy, zs);
       [-1, 1].forEach(sd => { const kick = Math.sin(t * 7 + (sd > 0 ? PI : 0)), fx = kx + sd * 36 * sk, fy = edge + 150 * sk * (0.78 + 0.22 * kick); rr(kx + sd * 30 * sk - 26 * sk, edge - 6, 52 * sk, 40 * sk, 12 * sk); fill(k.pants); line([[kx + sd * 30 * sk, edge + 20 * sk], [fx, fy]], 36 * sk, k.skin); ell(fx + sd * 6 * sk, fy + 4 * sk, 22 * sk, 14 * sk); fill(k.skin); });
       underWater(kx - 160, kx + 160, edge + 14, 0.6);
       [-1, 1].forEach(sd => { const ph = (t * 2.2 + (sd > 0 ? 0.5 : 0)) % 1; for (let i = 0; i < 3; i++) { const a = ph + i * 0.3, x = kx + sd * (40 + 50 * (a % 1)) * sk, y = edge + 14 - 60 * Math.sin((a % 1) * PI) * sk; circ(x, y, 9 * (1 - (a % 1)) + 3); fill([1, 1, 1], 0.8 * (1 - (a % 1))); } });
       const tl = swimTeacher(HP(c)), tx = 860, ty = 1880;
-      person(tx, ty, 1, tl, t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, kx + 150, 1440, -1), armL: [0.4, 0.6] });
+      person(tx, ty, 1, tl, t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, kx + 150, 1440), armL: [0.4, 0.6] });
       underWater(tx - 220, tx + 220, 1560);
       return { adult: adultTop(170, 1210, 0.8), child: kidTop(k, kx, yy, zs), helper: adultTop(tx, ty) };
     } },
@@ -3099,7 +3132,7 @@ const KIDS = (() => {
       const edge = 1100; poolRoom(t, edge);
       person(170, 1080, 0.8, AD(c), t, clap(170, 1080, 0.8, 1, t));
       const k = swimmers(KID(c), true), zs = 1.4, sk = ks(k, zs), kx = 560, bob = 8 * Math.sin(t * 2), wl = 1520, ky = wl + 330 * sk + bob, tx = 600, ty = 1810;
-      person(tx, ty, 1, swimTeacher(HP(c)), t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, kx - 70 * sk, ky - 300 * sk, -1), armL: reach(tx, ty, 1, -1, -1, kx + 70 * sk, ky - 300 * sk, -1) });
+      person(tx, ty, 1, swimTeacher(HP(c)), t, { flip: -1, armR: reach(tx, ty, 1, -1, 1, kx - 70 * sk, ky - 300 * sk), armL: reach(tx, ty, 1, -1, -1, kx + 70 * sk, ky - 300 * sk) });
       underWater(tx - 260, tx + 260, 1470);
       drawKid(k, kx, ky, t, { s: zs, armL: [1.3 + 0.15 * Math.sin(t * 4), 1.6], armR: [1.3 + 0.15 * Math.sin(t * 4 + 1), 1.6] });
       goggles(k, kx, ky, zs);
@@ -3111,7 +3144,7 @@ const KIDS = (() => {
       const edge = 1100; poolRoom(t, edge);
       person(170, 1080, 0.8, AD(c), t, clap(170, 1080, 0.8, 1, t));
       const x = lerp(470, 640, ease(p)), wl = 1640, tx = x + 260, ty = 1760;
-      person(tx, ty, 0.9, swimTeacher(HP(c)), t, { flip: -1, armR: reach(tx, ty, 0.9, -1, 1, x + 250, wl - 40, -1), armL: [0.3, 0.4] });
+      person(tx, ty, 0.9, swimTeacher(HP(c)), t, { flip: -1, armR: reach(tx, ty, 0.9, -1, 1, x + 225, wl - 40), armL: [0.3, 0.4] });
       underWater(tx - 220, tx + 220, 1460);
       const head = kicker(KID(c), x, wl, t, 1.3);
       return { adult: adultTop(170, 1080, 0.8), child: head, helper: adultTop(tx, ty, 0.9) };
@@ -3119,8 +3152,8 @@ const KIDS = (() => {
     pool_towel: { label: 'Out, and a big towel', helper: true, fn(c, t) {
       poolRoom(t, 1060, 1400);
       const tl = swimTeacher(HP(c)); person(880, 1430, 0.6, tl, t, { flip: -1, armR: t > 1 ? wave(t) : [0.2, 0.1] }); underWater(700, 1060, 1250); tiles(1400, H); rect(0, 1394, W, 14, [0.98, 0.98, 0.96]);
-      const k = swimmers(KID(c)), kx = 540, ky = 1720;
-      person(270, 1720, 1, AD(c), t, { armR: reach(270, 1720, 1, 1, 1, kx - 50, ky - 330 * ks(k) + (k.chair ? 92 * ks(k) : 0)), armL: [0.2, 0.1] });
+      const k = swimmers(KID(c)), kx = 400 + 150 * ks(k), ky = 1720;
+      person(270, 1720, 1, AD(c), t, { armR: reach(270, 1720, 1, 1, 1, ...touch(AD(c), k, 270, 1720, kx, ky)), armL: [0.2, 0.1] });
       drawKid(k, kx, ky, t, { armL: [0.15, 0.1], armR: [0.15, 0.1] });
       towel(k, kx, ky);
       if (t > 0.8) hearts(kx + 40, 1220, t, 2);
@@ -3135,7 +3168,7 @@ const KIDS = (() => {
       rect(380, 1520, 300, 26, [0.36, 0.38, 0.44]); for (let i = 0; i < 6; i++) circ(400 + i * 52 + (t * 40) % 52 * (go > 0 && go < 1 ? 1 : 0), 1533, 8), fill([0.55, 0.57, 0.62]);
       bag(bx, 1520, [0.3, 0.55, 0.55], 1.2); tag(bx + 24, 1356, 1, 0.15 * Math.sin(t * 3));
       rr(640, 1300, 440, 40, 14); fill([0.95, 0.95, 0.96]); rect(660, 1340, 420, 380, [0.36, 0.62, 0.78]); rect(660, 1440, 420, 14, [1, 1, 1], 0.4);
-      const k = KID(c), ax = 150, kx = 300, ky = 1724, sk = ks(k), hold = t < 1.8;
+      const k = KID(c), ax = 150 + (190 - grip(AD(c))) * 1.5 * (grip(AD(c)) < 190), kx = ax + 150, ky = 1724, sk = ks(k), hold = t < 1.8;
       person(ax, 1720, 1, AD(c), t, { armR: hold ? reach(ax, 1720, 1, 1, 1, bx - 30, 1390) : [0.2, 0.1], armL: [0.2, 0.1] });
       drawKid(k, kx, ky, t, { armL: [0.2, 0.1], armR: t > 2.4 ? wave(t, 1) : [0.25, 0.2] });
       return { adult: adultTop(ax, 1720), child: kidTop(k, kx, ky), helper: adultTop(sx, 1720) };
@@ -3168,7 +3201,7 @@ const KIDS = (() => {
     } },
     plane_seat: { label: 'Finding the seat, seatbelt on', fn(c, t) {
       const shut = ease(clamp((t - 0.8) / 1.4));
-      const r = planeRow(c, t, { shut, kidArms: (kx, ky, sk) => { const by = 1440 - 40 * sk, g = (1 - shut) * 90 * sk; return { armL: reach(kx, ky, sk, 1, -1, kx - 20 * sk - g, by, -1), armR: reach(kx, ky, sk, 1, 1, kx + 20 * sk + g, by, -1) }; } });
+      const r = planeRow(c, t, { shut, kidArms: (kx, ky, sk) => { const by = 1440 - 40 * sk, g = (1 - shut) * 90 * sk; return { armL: reach(kx, ky, sk, 1, -1, kx - 20 * sk - g, by), armR: reach(kx, ky, sk, 1, 1, kx + 20 * sk + g, by) }; } });
       if (t > 2.2 && t < 3.4) { const a = 1 - (t - 2.2) / 1.2; X.font = '700 64px Poppins, sans-serif'; X.textAlign = 'center'; X.lineJoin = 'round'; const [cx, cy] = r.zp([r.kx, 1440 - 40 * r.sk]), yy = cy - 120 - 40 * (1 - a); X.lineWidth = 12; X.strokeStyle = css([1, 1, 1], a); X.strokeText('Click!', cx + 250, yy); X.fillStyle = css(CORAL, a); X.fillText('Click!', cx + 250, yy); }
       return { adult: r.adult, child: r.child };
     } },
@@ -3177,7 +3210,7 @@ const KIDS = (() => {
       X.save(); X.translate(540, 1100); X.rotate(lean); X.translate(-540, -1100);
       const r = planeRow(c, t, {
         view: (wx, wy) => { const g = wy + 60 + 300 * up; rect(wx - 90, g, 180, 300, [0.55, 0.72, 0.5]); for (let i = 0; i < 4; i++) rect(wx - 90 + ((i * 50 + t * 160 * (1 - up * 0.7)) % 200) - 20, g + 20, 26, 10, [0.9, 0.88, 0.8]); cloud(wx - 60, wy - 60 + 30 * up, 0.5, 0.9); },
-        kidArms: (kx, ky, sk) => ({ armL: reach(kx, ky, sk, 1, -1, kx - 26 * sk, ky - 300 * sk, -1), armR: reach(kx, ky, sk, 1, 1, kx + 26 * sk, ky - 300 * sk, -1) }),
+        kidArms: (kx, ky, sk) => ({ armL: reach(kx, ky, sk, 1, -1, kx - 26 * sk, ky - 300 * sk), armR: reach(kx, ky, sk, 1, 1, kx + 26 * sk, ky - 300 * sk) }),
         adultArms: { armR: [0.2, 0.3], armL: [0.2, 0.3] },
         extra: (kx, ky, sk, k) => {
           const [hx, hy, hw] = kidHeadAt(k, kx, ky, 1.25);
@@ -3248,14 +3281,14 @@ const KIDS = (() => {
     } },
     shop_fruit: { label: 'Choosing the fruit', fn(c, t) {
       shopIn(t, 1400);
-      const ad = AD(c), ax = 150, ay = 1690, hd = [ax + 134, ay - 378];
-      person(ax, ay, 1, ad, t, { armL: [0.15, 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1], -1) });
-      trolley(ax + 150, ay, 1, 2);
-      fruitStand(660, 1080, 1220, 1720);
-      const k = KID(c), zs = 1.3, kx = 560, ky = 1800, sk = ks(k, zs), pick = [720, 1236], up = t > 2.2;
+      const ad = AD(c), ax = 150, ay = 1690, hd = [ax + grip(AD(c)), ay - 378];
+      person(ax, ay, 1, ad, t, { armL: [0.15, 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1]) });
+      trolley(ax + grip(AD(c)) + 16, ay, 1, 2);
+      fruitStand(660, 1080, 1400, 1720);
+      const k = KID(c), zs = 1.3, sk = ks(k, zs), kx = 710 - 160 * sk, ky = 1800, pick = [710, Math.min(1440, ky - 400 * sk)], up = t > 2.2;
       const u = ease(clamp((t - 0.6) / 0.8));
-      const target = up ? [kx + 50 * sk, ky - 470 * sk] : [lerp(kx + 80 * sk, pick[0], u), lerp(ky - 260 * sk, pick[1], u)];
-      const h = drawKid(k, kx, ky, t, { s: zs, armL: [0.2, 0.1], armR: up ? [2.6, 3.0] : reach(kx, ky, sk, 1, 1, target[0], target[1], -1) });
+      const target = up ? [kx + 50 * sk, ky - 470 * sk] : [lerp(kx + 200 * sk, pick[0], u), lerp(ky - 330 * sk, pick[1], u)];
+      const h = drawKid(k, kx, ky, t, { s: zs, armL: [0.2, 0.1], armR: up ? [2.6, 3.0] : reach(kx, ky, sk, 1, 1, target[0], target[1]) });
       const held = t > 1.4, ap = held && h && h.R ? h.R : pick;
       circ(ap[0], ap[1] - (held ? 10 : 0), 26); fill([0.85, 0.27, 0.24]); line([[ap[0], ap[1] - (held ? 34 : 24)], [ap[0] + 4, ap[1] - (held ? 46 : 36)]], 5, [0.4, 0.28, 0.2]);
       if (up && t > 2.6) hearts(kx, 1200, t - 2.6, 1);
@@ -3267,12 +3300,12 @@ const KIDS = (() => {
       person(cx, cy, 0.95, shopWorker(HP(c)), t, { flip: -1, armR: [0.6 + 0.3 * Math.sin(t * 3), 1.2], armL: [0.2, 0.1] });
       rect(760, 1380, 320, 340, [0.36, 0.62, 0.78]); rect(740, 1360, 340, 30, [0.24, 0.26, 0.3]); rect(760, 1440, 320, 10, [1, 1, 1], 0.4);
       line([[1040, 1360], [1040, 1180]], 10, METAL_DK); rr(990, 1110, 110, 80, 10); fill([0.24, 0.26, 0.3]); rr(1002, 1122, 86, 56, 6); fill([0.6, 0.85, 0.75]);
-      person(680, 1700, 0.95, MUM3, t + 1, { armR: reach(680, 1700, 0.95, 1, 1, 780, 1350, -1), armL: [0.2, 0.1] });
-      const ax = 110, ay = 1710, hd = [ax + 134, ay - 378];
-      person(ax, ay, 1, AD(c), t, { armL: [0.15, 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1], -1) });
-      trolley(ax + 150, ay, 1, 4);
+      person(680, 1700, 0.95, MUM3, t + 1, { armR: [0.2, 0.1], armL: [0.2, 0.1] });
+      const ax = 110, ay = 1710, hd = [ax + grip(AD(c)), ay - 378];
+      person(ax, ay, 1, AD(c), t, { armL: [0.15, 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1]) });
+      trolley(ax + grip(AD(c)) + 16, ay, 1, 4);
       const k = KID(c), zs = 1.3, kx = 400, ky = 1880 + 3 * Math.sin(t * 2), sk = ks(k, zs);
-      drawKid(k, kx, ky, t, { s: zs, armL: [0.2 + 0.08 * Math.sin(t * 2), 0.1], armR: k.chair ? [0.3, 0.2] : reach(kx, ky, sk, 1, 1, kx + 80 * sk, 1420, -1) });
+      drawKid(k, kx, ky, t, { s: zs, armL: [0.2 + 0.08 * Math.sin(t * 2), 0.1], armR: [0.3, 0.2] });
       return { adult: adultTop(ax, ay), child: kidTop(k, kx, ky, zs), helper: adultTop(cx, cy, 0.95) };
     } },
     shop_beep: { label: 'The beeping checkout', helper: true, fn(c, t) {
@@ -3280,7 +3313,7 @@ const KIDS = (() => {
       const cx = 880, cy = 1700, P = 1.6, n = Math.floor(t / P), ph = t - n * P, slide = clamp(ph / 0.6);
       const cur = ph < 0.6 ? lerp(560, 700, slide) : ph < 0.9 ? 700 : lerp(700, 960, clamp((ph - 0.9) / 0.5));
       const busy = cur > 600 && cur < 950;
-      person(cx, cy, 1, shopWorker(HP(c)), t, { flip: -1, armR: busy ? reach(cx, cy, 1, -1, 1, cur + 30, 1330, -1) : [0.3, 0.3], armL: [0.2, 0.1] });
+      person(cx, cy, 1, shopWorker(HP(c)), t, { flip: -1, armR: reach(cx, cy, 1, -1, 1, ph < 0.3 ? lerp(730, 650, ease(ph / 0.3)) : ph < 0.6 ? lerp(650, 730, ease((ph - 0.3) / 0.3)) : 730, 1330), armL: [0.2, 0.1] });
       rect(0, 1360, W, 360, [0.36, 0.62, 0.78]); rect(0, 1440, W, 10, [1, 1, 1], 0.4);
       rect(40, 1336, 600, 36, [0.18, 0.19, 0.23]); for (let x = 40 + ((t * 80) % 60); x < 640; x += 60) line([[x, 1340], [x, 1368]], 4, [0.3, 0.31, 0.36]);
       rect(640, 1340, 440, 30, [0.82, 0.85, 0.88]);
@@ -3290,16 +3323,16 @@ const KIDS = (() => {
       beep(705, 1250, (ph - 0.65) / 0.7);
       line([[1020, 1340], [1020, 1160]], 10, METAL_DK); rr(970, 1090, 110, 80, 10); fill([0.24, 0.26, 0.3]); rr(982, 1102, 86, 56, 6); fill([0.6, 0.85, 0.75]);
       const k = KID(c), zs = 1.3, kx = 420, ky = 1860;
-      person(140, 1800, 1, AD(c), t, { armR: reach(140, 1800, 1, 1, 1, 330, 1352, -1), armL: [0.2, 0.1] });
+      person(140, 1800, 1, AD(c), t, { armR: reach(140, 1800, 1, 1, 1, 330, 1352), armL: [0.2, 0.1] });
       drawKid(k, kx, ky, t, { s: zs, armL: [0.2, 0.1], armR: t > 1.2 ? wave(t) : [0.3, 0.2] });
       return { adult: adultTop(140, 1800), child: kidTop(k, kx, ky, zs), helper: adultTop(cx, cy) };
     } },
     shop_bag: { label: 'Carrying a bag out', fn(c, t, p) {
       shopOut(t, 1180, 0); carPark(1180);
       car(640, 1500, CORAL);
-      const q = ease(clamp(p / 0.85)), m = q < 0.98 ? 1 : 0, ax = lerp(-60, 250, q), ay = 1700, hd = [ax + 134, ay - 378];
-      person(ax, ay, 1, AD(c), t, { walk: m, armL: [0.15 - 0.2 * m * Math.sin(t * 7), 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1], -1) });
-      trolley(ax + 150, ay, 1, 5);
+      const q = ease(clamp(p / 0.85)), m = q < 0.98 ? 1 : 0, ax = lerp(-60, 250, q), ay = 1700, hd = [ax + grip(AD(c)), ay - 378];
+      person(ax, ay, 1, AD(c), t, { walk: m, armL: [0.15 - 0.2 * m * Math.sin(t * 7), 0.1], armR: reach(ax, ay, 1, 1, 1, hd[0], hd[1]) });
+      trolley(ax + grip(AD(c)) + 16, ay, 1, 5);
       const k = KID(c), kx = ax + 380, ky = 1800, sk = ks(k);
       const h = drawKid(k, kx, ky, t, { walk: m, speed: 11, armL: [0.25 + 0.25 * m * Math.sin(t * 11), 0.2], armR: k.chair ? [0.3, 0.2] : [0.15, 0.05] });
       if (k.chair) tote(kx + 10 * sk, ky - 300 * sk, sk * 1.3); else if (h && h.R) tote(h.R[0], h.R[1], sk * 1.3);
@@ -3326,8 +3359,8 @@ const KIDS = (() => {
       return { adult: [180, 1500 - 330], child: top };
     } },
     vet_check: { label: 'The vet checks the pet', helper: true, fn(c, t) {
-      const ax = AD(c).chair ? 150 : 200, v = vetVisit(c, t, { ax, kid: (k, kx, ry, sk, sp) => ({ armL: [0.2, 0.1], armR: reach(kx, ry, sk, 1, 1, sp.back[0], sp.back[1] + 8 * Math.sin(t * 4), -1) }) });
-      const dx = v.vx, h = person(dx, 1720, 1, scrubs(HP(c)), t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, v.sp.chest[0] + 20, v.sp.chest[1], -1), armL: [0.2, 0.1] });
+      const ax = AD(c).chair ? 150 : 200, v = vetVisit(c, t, { ax, kid: (k, kx, ry, sk, sp) => ({ armL: [0.2, 0.1], armR: reach(kx, ry, sk, 1, 1, sp.back[0], sp.back[1] + 8 * Math.sin(t * 4)) }) });
+      const dx = v.vx, h = person(dx, 1720, 1, scrubs(HP(c)), t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, v.sp.chest[0] + 20, v.sp.chest[1]), armL: [0.2, 0.1] });
       line([[dx - 20, 1290], [dx - 40, 1330], [dx, 1360], [dx + 30, 1330], [dx + 20, 1290]], 5, [0.3, 0.3, 0.34]);
       line([[dx, 1360], [h.R[0], h.R[1]]], 5, [0.3, 0.3, 0.34]); circ(h.R[0] - 14, h.R[1], 14); fill([0.75, 0.76, 0.8]);
       return { adult: adultTop(ax, 1720), child: kidTop(v.k, v.kx, v.ky), helper: adultTop(dx, 1720) };
@@ -3335,7 +3368,7 @@ const KIDS = (() => {
     vet_treat: { label: 'A brave pet gets a treat', helper: true, fn(c, t) {
       const ax = AD(c).chair ? 150 : 200, v = vetVisit(c, t, { ax, tongue: true, adult: clap(ax, 1720, 1, 1, t), kid: (k, kx, ry, sk) => clap(kx, ry, sk, 1, t) });
       const dx = v.vx, [mx, my] = v.sp.mouth, bob = 6 * Math.sin(t * 3);
-      const h = person(dx, 1720, 1, scrubs(HP(c)), t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, mx + 46, my + bob, -1), armL: [0.2, 0.1] });
+      const h = person(dx, 1720, 1, scrubs(HP(c)), t, { flip: -1, armR: reach(dx, 1720, 1, -1, 1, mx + 46, my + bob), armL: [0.2, 0.1] });
       X.save(); X.translate(h.R[0] - 26, h.R[1]); X.rotate(-0.3); rect(-22, -6, 44, 12, [0.78, 0.56, 0.36]); [-1, 1].forEach(sd => [-1, 1].forEach(e => { circ(sd * 22, e * 7, 8); fill([0.78, 0.56, 0.36]); })); X.restore();
       if (t > 0.8) hearts(v.sp.back[0] + 40, 1240, t, 2);
       return { adult: adultTop(ax, 1720), child: kidTop(v.k, v.kx, v.ky), helper: adultTop(dx, 1720) };
@@ -3351,7 +3384,7 @@ const KIDS = (() => {
       seatKid(k, kx, seatY, t, { armL: [0.2, 0.1], armR: [0.2, 0.1] });
       const [hx, hy, hw] = kidHeadAt(k, kx, ky); X.beginPath(); X.moveTo(hx - hw * 0.6, hy + hw * 1.05); X.lineTo(hx + hw * 0.6, hy + hw * 1.05); X.lineTo(kx + 170 * sk / 0.46 * 0.6, seatY + 40); X.lineTo(kx - 170 * sk / 0.46 * 0.6, seatY + 40); X.closePath(); fill([0.47, 0.62, 0.95]);
       const snip = Math.abs(Math.sin(t * 8)), sxp = hx + hw + 30, syp = hy - hw * 0.4 + 10 * Math.sin(t * 1.3);
-      person(840, 1720, 1, hd, t, { flip: -1, armR: reach(840, 1720, 1, -1, 1, sxp + 30, syp + 10, -1), armL: [0.2, 0.1] });
+      person(840, 1720, 1, hd, t, { flip: -1, armR: reach(840, 1720, 1, -1, 1, sxp + 30, syp + 10), armL: [0.2, 0.1] });
       X.save(); X.translate(sxp, syp); [-1, 1].forEach(sd => { X.save(); X.rotate(sd * 0.3 * snip); line([[0, 0], [-46, 0]], 6, [0.75, 0.76, 0.8]); X.restore(); }); circ(10, -8, 9); X.lineWidth = 4; X.strokeStyle = css(CORAL); X.stroke(); circ(10, 8, 9); X.stroke(); X.restore();
       for (let i = 0; i < 6; i++) { const q = (t * 0.6 + i / 6) % 1; line([[hx + 20 + i * 8, hy + 40 + q * 300], [hx + 30 + i * 8, hy + 52 + q * 300]], 4, k.hairCol, 1 - q); }
       X.font = '700 40px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = css(NAVY, 0.6 * snip); X.fillText('snip', sxp + 20, syp - 50);
@@ -3364,7 +3397,7 @@ const KIDS = (() => {
       seatKid(k, kx, seatY, t, { armL: [0.2, 0.1], armR: [0.2, 0.1] });
       const [hx, hy, hw] = kidHeadAt(k, kx, ky); X.beginPath(); X.moveTo(hx - hw * 0.6, hy + hw * 1.05); X.lineTo(hx + hw * 0.6, hy + hw * 1.05); X.lineTo(kx + 100, seatY + 40); X.lineTo(kx - 100, seatY + 40); X.closePath(); fill([0.47, 0.62, 0.95]);
       const bz = 3 * Math.sin(t * 60), cx = hx + hw + 18 + bz, cy = hy + 4;
-      person(840, 1720, 1, hd, t, { flip: -1, armR: reach(840, 1720, 1, -1, 1, cx + 40, cy + 20, -1), armL: [0.2, 0.1] });
+      person(840, 1720, 1, hd, t, { flip: -1, armR: reach(840, 1720, 1, -1, 1, cx + 40, cy + 20), armL: [0.2, 0.1] });
       rr(cx - 6, cy - 22, 50, 44, 10); fill([0.25, 0.25, 0.28]); rect(cx - 10, cy - 18, 6, 36, [0.8, 0.8, 0.84]);
       for (let i = 0; i < 3; i++) { X.beginPath(); X.arc(cx + 60, cy, 20 + i * 14, -0.6, 0.6); X.lineWidth = 4; X.strokeStyle = css(NAVY, 0.4 - i * 0.1); X.stroke(); }
       X.font = '700 40px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = css(NAVY, 0.5 + 0.3 * Math.sin(t * 10)); X.fillText('bzzz', cx + 80, cy - 50);
@@ -3374,7 +3407,7 @@ const KIDS = (() => {
       salon(t); const k = KID(c), hd = apron(HP(c)), sk = ks(k), kx = 520, ky = 1720;
       person(830, ky, 1, hd, t, { flip: -1, armR: [2.4, 2.9 + 0.3 * Math.sin(t * 5)] });
       const hand = [kx + 110 * sk / 0.46 * 0.5, ky - 400 * sk];
-      drawKid(k, kx, ky, t, { armR: reach(kx, ky, sk, 1, 1, hand[0], hand[1], -1), armL: [0.3, 0.2] });
+      drawKid(k, kx, ky, t, { armR: reach(kx, ky, sk, 1, 1, hand[0], hand[1]), armL: [0.3, 0.2] });
       rr(hand[0] - 8, hand[1] - 70, 16, 70, 6); fill([0.82, 0.68, 0.45]); ell(hand[0], hand[1] - 100, 44, 54); fill([0.82, 0.68, 0.45]); ell(hand[0], hand[1] - 100, 34, 44); fill([0.78, 0.88, 0.94]);
       if (t > 0.8) hearts(kx, 1180, t, 2);
       return { adult: [300, 1000], child: kidTop(k, kx, ky), helper: adultTop(830, ky) };
@@ -3394,8 +3427,8 @@ const KIDS = (() => {
       rr(330, 760, 300, 300, 20); fill([0.8, 0.68, 0.5]); rr(346, 776, 268, 268, 14); fill([0.78, 0.88, 0.94]);
       rect(300, 1300, 360, 26, [0.97, 0.97, 0.98]); rr(320, 1326, 320, 300, 10); fill([0.9, 0.9, 0.92]); line([[480, 1300], [480, 1250], [520, 1250]], 10, [0.7, 0.7, 0.74]);
       rr(560, 1700, 120, 40, 8); fill(CORAL);
-      const [hx, hy] = kidHeadAt(k, kx + 140, ky - 50), bx = hx + 30 + 12 * Math.sin(t * 14), by = hy + 22;
-      drawKid(k, kx + 140, ky - 50 + 50, t, { s: 1, armR: reach(kx + 140, ky, sk, 1, 1, bx + 20, by + 6, -1), armL: [0.2, 0.1] });
+      const [hx, hy] = kidMouth(k, kx + 140, ky), bx = hx + 22 + 8 * Math.sin(t * 14), by = hy;
+      drawKid(k, kx + 140, ky - 50 + 50, t, { s: 1, armR: reach(kx + 140, ky, sk, 1, 1, bx + 46, by + 8), armL: [0.2, 0.1] });
       line([[bx - 10, by], [bx + 60, by + 6]], 10, [0.47, 0.62, 0.95]); rr(bx - 26, by - 10, 22, 16, 4); fill([1, 1, 1]);
       for (let i = 0; i < 4; i++) { circ(bx - 30 + 14 * Math.sin(t * 5 + i), by - 10 - i * 10, 6); fill([1, 1, 1], 0.8); }
       return { adult: [300, 1000], child: kidTop(k, kx + 140, ky) };
@@ -3417,9 +3450,9 @@ const KIDS = (() => {
     helmet: { label: 'Helmet on, click!', fn(c, t) {
       outdoor(PARK, t, 'day'); const k = KID(c), ad = AD(c), sk = ks(k), kx = 470, ky = 1720;
       bike(760, 1720, 0, CORAL, 0);
-      person(230, ky, 1, ad, t, { armR: [0.5, 1.0], armL: [0.2, 0.1] });
-      const [hx, hy, hw] = kidHeadAt(k, kx, ky), u = ease(clamp((t - 0.6) / 1.2)), lift = (1 - u) * 160;
-      drawKid(k, kx, ky, t, { armL: reach(kx, ky, sk, 1, -1, hx - hw * 1.1, hy - lift + 10, -1), armR: reach(kx, ky, sk, 1, 1, hx + hw * 1.1, hy - lift + 10, -1) });
+      person(230, ky, 1, ad, t, { armR: [0.35, 0.3], armL: [0.2, 0.1] });
+      const [hx, hy, hw] = kidHeadAt(k, kx, ky + (k.chair ? 92 * sk : 0)), u = ease(clamp((t - 0.6) / 1.2)), lift = (1 - u) * 60;
+      drawKid(k, kx, ky, t, { armL: reach(kx, ky, sk, 1, -1, hx - hw * 1.12, hy - lift + 4), armR: reach(kx, ky, sk, 1, 1, hx + hw * 1.12, hy - lift + 4) });
       X.beginPath(); X.arc(hx, hy - hw * 0.15 - lift, hw * 1.18, PI, 2 * PI); X.closePath(); fill([0.47, 0.62, 0.95]); rr(hx - hw * 1.2, hy - hw * 0.22 - lift, hw * 2.4, hw * 0.22, 6); fill([0.36, 0.48, 0.8]);
       if (u >= 1) { line([[hx - hw * 0.9, hy - 4], [hx - hw * 0.5, hy + hw * 0.9], [hx + hw * 0.5, hy + hw * 0.9], [hx + hw * 0.9, hy - 4]], 4, [0.2, 0.2, 0.24]); X.font = '700 40px Poppins, sans-serif'; X.textAlign = 'center'; X.fillStyle = css(NAVY, clamp((t - 1.8) * 2) * (1 - clamp((t - 3) * 2))); X.fillText('click!', hx + 90, hy + 80); }
       return { adult: adultTop(230, ky), child: kidTop(k, kx, ky) };
@@ -3428,7 +3461,7 @@ const KIDS = (() => {
       outdoor(PARK, t, 'day'); const k = KID(c), ad = AD(c), x = lerp(250, 650, ease(p)), wob = 0.03 * Math.sin(t * 3);
       X.save(); X.translate(x, 1740); X.rotate(wob); X.translate(-x, -1740);
       const b = bike(x, 1740, t, CORAL); const head = rider(k, b, t); X.restore();
-      const ax = x - 260; person(ax, 1720, 1, ad, t, { walk: 1, armR: reach(ax, 1720, 1, 1, 1, b.seat[0] - 30, b.seat[1] + 20, -1), armL: [0.3, 0.2] });
+      const ax = x - 215; person(ax, 1720, 1, ad, t, { walk: 1, armR: reach(ax, 1720, 1, 1, 1, b.seat[0] - 30, b.seat[1] + 20), armL: [0.3, 0.2] });
       return { adult: adultTop(ax, 1720), child: head };
     } },
     bike_wobble: { label: 'Wobbly is OK', fn(c, t, p) {
@@ -3472,9 +3505,9 @@ const KIDS = (() => {
     } },
     cafe: { label: 'At a cafe', place: true, fn(c, t, p, st) {
       shopFront(t, st.place); chairBack(330); chairBack(730);
-      const k = KID(c), ad = AD(c), my = 1780, ky = 1545, mx = 340, kx = 720, s = ks(k);
-      const hm = person(mx, my, 1, ad, t, { armL: [0.08, 0.04], armR: reach(mx, my, 1, 1, 1, 466, 1392, -1) });
-      drawKid(k, kx, ky, t, { flip: -1, armR: reach(kx, ky, s, -1, 1, 650, 1428, -1), armL: reach(kx, ky, s, -1, -1, 790, 1428, -1) });
+      const k = KID(c), ad = AD(c), s = ks(k), my = 1780, ky = Math.max(1545, 1428 + 225 * s), mx = 340, kx = 720;
+      const hm = person(mx, my, 1, ad, t, { armL: [0.08, 0.04], armR: reach(mx, my, 1, 1, 1, 505, 1388) });
+      drawKid(k, kx, ky, t, { flip: -1, armR: reach(kx, ky, s, -1, 1, 650, 1428), armL: reach(kx, ky, s, -1, -1, 790, 1428) });
       clothTable(190, 890, 1430, 1720);
       ell(545, 1440, 66, 14); fill([1, 1, 1]); circ(530, 1426, 22); fill([0.78, 0.55, 0.32]); circ(560, 1430, 18); fill([0.85, 0.62, 0.38]);
       mug(612, 1446, t, 'tea', 0.5);
@@ -3695,7 +3728,7 @@ const KIDS = (() => {
       { id: 'e3', scene: 'checkup', text: 'Dr Lee listens to Theo\u2019s heart and looks in his ears.', say: { who: 'helper', words: 'Hello Theo!' } },
       { id: 'e4', scene: 'needle', text: 'Sometimes Theo needs a quick needle. He holds Dad\u2019s hand and takes a big breath.' },
       { id: 'e5', scene: 'sticker', text: 'Then it\u2019s all done! Theo might get a sticker.', say: { who: 'child', words: 'I did it!' } }] } } };
-  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, town, townHeight, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
+  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, handhold, reach, ARM_LOG, town, townHeight, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
 })();
 return { W, H, SCENES, portrait, homeWorld, openingText, closingText, DEFAULT_KID, petsOf, PICKABLE, WORLDS: Object.keys(WORLDS), DEFAULT_ME, DEFAULT_PARTNER, timeline, render, drawScene, fillText, petName, KIDS };
 })();

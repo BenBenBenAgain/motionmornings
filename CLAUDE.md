@@ -7,8 +7,8 @@ Read this whole file before you change anything. If you are one of the scheduled
 ## The site
 
 - Static site on GitHub Pages. Pushing to `main` deploys it within a minute or two.
-- `index.html`: the front door. It shows two options, one for yourself and one for a child.
-- `you.html`: the adult builder. `kids.html` and `kids.js`: the kids builder.
+- `index.html` and `kids.js`: the front page, which is the kids builder. `kids.html` only sends old links there.
+- `you.html`: the adult builder. It's shelved for now: it still works, but nothing links to it for new visitors. Don't delete it, and don't add links to it.
 - `engine.js`: the shared canvas engine (logical canvas 1080 x 1920). Adult scenes are in `SCENES`. The kids module is `LSN.KIDS`, with scenes in `SC`, story templates in `PICK` and demos in `DEMOS`.
 - `person()` draws every character, adults and kids, walking, in a wheelchair and in every outfit. A change there shows up everywhere, so test widely.
 - `contact.js`: the contact and suggestion form, sent through FormSubmit.
@@ -39,6 +39,11 @@ These come from Ben. Follow them every time.
    - Flat, warm, simple shapes, matching what's already there.
    - When Ben says something "looks weird", change the shape properly, not by a few pixels. If he sends a reference picture, match its shape closely and simply.
    - Leave out extra details he didn't ask for, like pockets or cuffs.
+   - **Arms must look natural, everywhere, every time.** Ben has had to raise this more than once.
+     - An arm never folds back across the chest, squashes up or sticks out at an odd angle. People holding hands have nearly straight arms.
+     - Hands touch what they hold. If a hand can't reach, move the person or the thing, don't stretch or bend the arm.
+     - Give `reach()` the point the hand goes to and let it choose the bend. Use `handhold()` for holding hands, `touch()` for a hand on a child, `kidMouth()` for eating, teeth and shushing, and `clap()` for clapping. Don't guess arm angles by hand when the hand has something to touch.
+     - Look at every scene you touch with a little one, a teen, a child in a wheelchair and a grown-up in a wheelchair.
 9. **Brand colours:**
    - coral `#E07B66`
    - navy `#1F2E4D` / `#22325A`
@@ -56,10 +61,12 @@ Run these from the repo root. They start their own local server and work offline
 python3 tools/mmtest.py check                      # every page, every scene in 5 looks, both kids demos, wording rules
 python3 tools/mmtest.py scene '[["walk",0.2,0.3,{"chair":true},[0,1100,600,700]]]' --out /tmp/mm-test/x.png --scale 0.5
 python3 tools/mmtest.py compare origin/main '<same spec>' --out /tmp/mm-test/cmp.png   # before (main) and after (your branch)
-python3 tools/mmtest.py page /kids.html --out /tmp/mm-test/kids.png                   # phone-size page screenshot
+python3 tools/mmtest.py page / --out /tmp/mm-test/kids.png                   # phone-size page screenshot
 ```
 
 A scene spec is a list of `[sceneKey, time, progress, look, [x, y, w, h] crop]`. A look is any of the person fields, for example `{"body":"f","hair":"long","outfit":"dress","chair":true}`.
+
+`check` also measures every reaching arm in every kids scene (`tools/arms.html`) and fails if one folds across the chest, squashes up, jumps or misses what it's holding.
 
 `check` must pass before you open a PR. Then actually look at the screenshots: most problems Ben spots are visual, not errors.
 
