@@ -39,6 +39,11 @@ These come from Ben. Follow them every time.
    - Flat, warm, simple shapes, matching what's already there.
    - When Ben says something "looks weird", change the shape properly, not by a few pixels. If he sends a reference picture, match its shape closely and simply.
    - Leave out extra details he didn't ask for, like pockets or cuffs.
+   - **Arms must look natural, everywhere, every time.** Ben has had to raise this more than once.
+     - An arm never folds back across the chest, squashes up or sticks out at an odd angle. People holding hands have nearly straight arms.
+     - Hands touch what they hold. If a hand can't reach, move the person or the thing, don't stretch or bend the arm.
+     - Give `reach()` the point the hand goes to and let it choose the bend. Use `handhold()` for holding hands, `touch()` for a hand on a child, `kidMouth()` for eating, teeth and shushing, and `clap()` for clapping. Don't guess arm angles by hand when the hand has something to touch.
+     - Look at every scene you touch with a little one, a teen, a child in a wheelchair and a grown-up in a wheelchair.
 9. **Brand colours:**
    - coral `#E07B66`
    - navy `#1F2E4D` / `#22325A`
@@ -60,6 +65,8 @@ python3 tools/mmtest.py page / --out /tmp/mm-test/kids.png                   # p
 ```
 
 A scene spec is a list of `[sceneKey, time, progress, look, [x, y, w, h] crop]`. A look is any of the person fields, for example `{"body":"f","hair":"long","outfit":"dress","chair":true}`.
+
+`check` also measures every reaching arm in every kids scene (`tools/arms.html`) and fails if one folds across the chest, squashes up, jumps or misses what it's holding.
 
 `check` must pass before you open a PR. Then actually look at the screenshots: most problems Ben spots are visual, not errors.
 
