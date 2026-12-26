@@ -145,6 +145,10 @@
         { scene: 'food_ok', text: 'Even one bite is brave. {adult} is so proud!', say: { who: 'child', words: 'I tried it!' } }] } },
     blank: { label: 'Something else', blurb: 'Start with an empty story', story: { title: '{child}’s Big Day', ending: 'We did it!', steps: [{ scene: 'goto', place: '', text: '' }] } }
   };
+  // each job starts with its own look, so the people around town don't all match
+  const ROLE_LOOK = { teacher: { outfit: 'tee', top: '#E9A23B', inner: '#E9A23B', pants: '#30406E' }, doctor: { hair: 'bun', hairCol: '#1F1A17', skin: '#D6A27C', outfit: 'jacket', top: '#F7F3EC', inner: '#4F86C6', pants: '#30406E' }, dentist: { sex: 'm', body: 'm', hair: 'short', hairCol: '#3B2A20', skin: '#E8BA99', outfit: 'jacket', top: '#F7F3EC', inner: '#5FA88F', pants: '#4D6E9C' },
+    swim: { hair: 'ponytail', hairCol: '#C9A060', outfit: 'tee', top: '#E07B66', inner: '#E07B66', bottoms: 'shorts', pants: '#1F2E4D' }, hair: { hair: 'long', hairCol: '#B5523A', outfit: 'tee', top: '#2B2B30', inner: '#2B2B30', pants: '#2B2B30' }, vet: { sex: 'm', body: 'm', hair: 'short', hairCol: '#1F1A17', skin: '#8A5434', outfit: 'tee', top: '#3F7FA3', inner: '#3F7FA3', pants: '#3F7FA3' } };
+  const newPerson = role => Object.assign({}, K.HELPER_DEF, ROLE_LOOK[role] || {}, { role });
   const ROLE_FOR = { playgroup: 'teacher', kinder: 'teacher', doctor: 'doctor', dentist: 'dentist', swim: 'swim', haircut: 'hair', vet: 'vet' };
   const blankCast = () => ({ child: Object.assign({}, K.KID_DEF), adult: Object.assign({}, K.ADULT_DEF), helper: Object.assign({}, K.HELPER_DEF), helperOn: true, baby: Object.assign({}, K.BABY_DEF), babyOn: false, siblings: [], friends: [], pets: [] });
   let S = load() || { cast: blankCast(), story: null, music: 'morning-mood', step: 0, touched: false };
@@ -170,7 +174,6 @@
     const d = new Date(), y = d.getFullYear() - L.bday.y - (d.getMonth() + 1 < L.bday.m ? 1 : 0);
     L.years = Math.max(2, Math.min(16, y)); L.age = L.years <= 5 ? 'little' : L.years <= 11 ? 'kid' : 'teen'; L.grow = true;
   }
-  const newPerson = role => Object.assign({}, K.HELPER_DEF, { role });
   function useHelper(L) { S.cast.helper = L || newPerson('other'); S.cast.helperAt = S.cast.people.indexOf(L); S.cast.helperOn = !!L; }
   // the dentist story gets their dentist: the saved one if there is one, or whoever hasn't been given a job yet
   function pickHelper(kind) {
@@ -878,8 +881,8 @@
   const SPOT_PH = { gran: 'e.g. Nan', pop: 'e.g. Pa', house: 'e.g. Ruby’s house', cafe: 'e.g. The Corner Cafe', park: 'e.g. The big slide park', beach: 'e.g. Front beach' };
   const isGP = L => L.role === 'gran' || L.role === 'pop';
   function spots() {
-    return S.cast.people.filter(isGP).map(L => { L.id = L.id || uid(); return { key: 'spot:' + L.id, type: 'house', sign: ((L.name || '').trim() || roleName(L.role)) + '’s house', person: L }; })
-      .concat(S.cast.places.map(q => ({ key: 'spot:' + q.id, type: q.type, sign: q.name })));
+    return S.cast.people.filter(isGP).map(L => { L.id = L.id || uid(); return { key: 'spot:' + L.id, type: 'house', style: L.role === 'gran' ? 1 : 3, sign: ((L.name || '').trim() || roleName(L.role)) + '’s house', person: L }; })
+      .concat(S.cast.places.map((q, i, a) => ({ key: 'spot:' + q.id, type: q.type, style: q.type === 'house' ? [2, 1, 3][a.slice(0, i).filter(z => z.type === 'house').length % 3] : null, sign: q.name })));
   }
   // a short film to start from, about one of their own places
   function spotStory(q) {
@@ -903,7 +906,7 @@
     const nm = (S.cast.child.name || '').trim(), c = castFor(), box = $('#worldBody'); $('#worldTitle').textContent = nm ? `${nm}’s world` : 'My world'; box.innerHTML = '';
     // the town: a new place for each kind of film, with a star once they've done it for real
     const places = [], P = S.cast.people; let homeDone = false;
-    spots().forEach(q => places.push({ key: q.key, type: q.type, sign: q.sign, person: q.person, done: films.some(f => f.kind === q.key && f.done) }));
+    spots().forEach(q => places.push({ key: q.key, type: q.type, style: q.style, sign: q.sign, person: q.person, done: films.some(f => f.kind === q.key && f.done) }));
     films.slice().reverse().forEach(f => {
       if (/^spot:/.test(f.kind) && places.some(q => q.key === f.kind)) return;
       if (AT_HOME.includes(f.kind)) { homeDone = homeDone || !!f.done; return; }
@@ -998,12 +1001,12 @@
     const d = JSON.parse(JSON.stringify(DEMOS.doctor.cast)), P = o => Object.assign({}, K.HELPER_DEF, o);
     Object.assign(d.child, { pic: 'star', picCol: '#F7F3EC' });
     return [Object.assign(d, { siblings: [Object.assign({}, K.SIB_DEF)], friends: [], pets: [{ type: 'dog', coat: '#C9A060', ears: 'floppy', size: 'm' }], toy: Object.assign({}, K.TOY_DEF, { type: 'dino', col: '#8CC77F' }), baby: {} }),
-      { places: [{ key: 'a', type: 'house', sign: 'Nan’s house', person: P({ hair: 'bun', hairCol: '#C9C9C9', top: '#9B6FB5', inner: '#9B6FB5' }) }, { key: 'b', sign: 'Dentist', done: true }], homeDone: false, tops: [{ outfit: 'hoodie', top: '#F2BC6B', pic: 'star', picCol: '#F7F3EC' }, { outfit: 'tee', top: '#4F86C6', pic: 'rainbow' }], from: 270 }];
+      { places: [{ key: 'a', type: 'house', style: 1, sign: 'Nan’s house', person: P({ hair: 'bun', hairCol: '#C9C9C9', top: '#9B6FB5', inner: '#9B6FB5' }) }, { key: 'b', sign: 'Dentist', done: true }], homeDone: false, tops: [{ outfit: 'hoodie', top: '#F2BC6B', pic: 'star', picCol: '#F7F3EC' }, { outfit: 'tee', top: '#4F86C6', pic: 'rainbow' }], from: 270 }];
   }
   // the top of their town, on the page itself
   let peekT = 0;
-  function peek() { clearTimeout(peekT); peekT = setTimeout(() => { if (S.step === 3) reveal(); if (isQuick()) { quickFace(); const cv = $('#worldPeek'), [c, o] = sampleTown(); if (cv.height !== 960) cv.height = 960; $('#peekTitle').textContent = 'Then their world begins'; $('#peekText').textContent = 'Their first film starts their own little town. This is Theo’s, after a few. You can add to theirs any time, a bit at a time.'; $('#worldOpen').hidden = true; K.town(cv.getContext('2d'), cv.width, c, o, 0.4); return; }
-    $('#worldOpen').hidden = false; $('#peekText').textContent = 'Their own little town, with their home, their people, their pets and the places they go. Every film adds to it.'; if ($('#worldPeek').height !== 600) $('#worldPeek').height = 600;
+  function peek() { clearTimeout(peekT); peekT = setTimeout(() => { if (S.step === 3) reveal(); if (isQuick()) { quickFace(); const cv = $('#worldPeek'), [c, o] = sampleTown(); if (cv.height !== 960) cv.height = 960; $('#peekTitle').textContent = 'Then their world begins'; $('#peekText').textContent = 'Their first film starts their own little town. This is Theo’s, after a few. You can add to theirs any time, a bit at a time.'; $('#worldOpen').textContent = 'Already started one? Open it'; $('#worldOpen').className = 'linkbtn'; K.town(cv.getContext('2d'), cv.width, c, o, 0.4); return; }
+    $('#worldOpen').textContent = 'Open My world'; $('#worldOpen').className = 'btn coral'; $('#peekText').textContent = 'Their own little town, with their home, their people, their pets and the places they go. Every film adds to it.'; if ($('#worldPeek').height !== 600) $('#worldPeek').height = 600;
     const cv = $('#worldPeek'), c = castFor(), nm = (S.cast.child.name || '').trim(); $('#peekTitle').textContent = nm ? `${nm}’s world` : 'My world'; K.town(cv.getContext('2d'), cv.width, c, { places: [], homeDone: films.some(f => f.done && AT_HOME.includes(f.kind)), tops: c.child.tops || [], from: 230 }, 0.4); }, 150); }
   onRefresh = peek;
   $('#worldPeek').addEventListener('click', () => { if (!isQuick()) openWorld(); });

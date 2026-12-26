@@ -2093,7 +2093,10 @@ const KIDS = (() => {
   // each kind of place gets its own building so the opening scenes don't all look alike
   function buildingKind(sign) {
     const s = String(sign || '').toLowerCase();
-    if (/play ?group|kinder|child ?care|day ?care|preschool|creche|nursery/.test(s)) return 'play';
+    if (/play ?group/.test(s)) return 'play';
+    if (/kinder|child ?care|day ?care|preschool|creche|nursery/.test(s)) return 'kinder';
+    if (/hair|barber|salon/.test(s)) return 'hair';
+    if (/super ?market|\bshops?\b|grocer/.test(s)) return 'shop';
     if (/pool|swim|aquatic/.test(s)) return 'pool';
     if (/airport|plane|flight|fly/.test(s)) return 'airport';
     if (/dentist|dental|orthodont/.test(s)) return 'dentist';
@@ -2103,8 +2106,76 @@ const KIDS = (() => {
     return 'house';
   }
   function signBoard(x, base, sign, y = 290) { if (!sign) return; rr(x + 30, base - y, 300, 70, 16); fill(NAVY); const t = sign.toUpperCase(); rainbowText(t, x + 180, base - y + 50, signFit(t, 270, 40)); }
-  function building(x, base, sign) {
-    const kind = buildingKind(sign);
+  // which house: 0 the family's, 1 a cottage with a verandah, 2 tall with a chimney, 3 brick with a garage
+  function houseStyle(sign) {
+    const s = String(sign || '').toLowerCase();
+    if (/\b(nan|nana|nanna|nanny|gran|granny|grandma|nonna|yiayia|oma|mum's mum)\b/.test(s)) return 1;
+    if (/\b(pop|poppy|pa|grandpa|grandad|granddad|nonno|opa|papou)\b/.test(s)) return 3;
+    return /friend|house/.test(s) ? 2 : 0;
+  }
+  function pane(x, y, w, h, r = 0, frame = [1, 1, 1]) { rr(x, y, w, h, r); fill([0.75, 0.88, 0.95]); X.lineWidth = 6; X.strokeStyle = css(frame); X.stroke(); }
+  function gable(pts, col) { X.beginPath(); pts.forEach(p => X.lineTo(p[0], p[1])); X.closePath(); fill(col); }
+  // the ones that need telling apart at a glance: each has its own shape, not just its own sign
+  function ownBuilding(kind, x, base, sign, style) {
+    X.save(); X.translate(x, base);
+    const hedge = (hx, w = 80, h = 50) => { rr(hx - w / 2, -h, w, h, 25); fill([0.4, 0.65, 0.42]); };
+    if (kind === 'kinder') {
+      // three little peaked rooms in different colours
+      [[-20, [0.98, 0.78, 0.45], CORAL], [120, [0.62, 0.82, 0.9], [0.25, 0.5, 0.64]], [260, [0.72, 0.86, 0.66], [0.36, 0.6, 0.4]]].forEach(([a, wall, roof], i) => { rect(a, -250, 140, 250, wall); gable([[a - 12, -250], [a + 70, -350], [a + 152, -250]], roof); circ(a + 70, -282, 17); fill([1, 0.97, 0.9]); if (i !== 1) pane(a + 32, -140, 76, 70, 14); });
+      rr(150, -150, 80, 150, 40); fill([1, 0.97, 0.9]); circ(214, -72, 7); fill(CORAL);
+      ell(-52, -6, 60, 20); fill([0.93, 0.8, 0.56]); rr(-76, -34, 26, 26, 5); fill(CORAL); signBoard(0, 0, sign, 238);
+    } else if (kind === 'clinic') {
+      // a tall teal tower with the cross, and a long low wing
+      rect(110, -240, 290, 240, [0.97, 0.98, 0.99]); rect(100, -258, 310, 22, [0.82, 0.86, 0.9]);
+      rect(-30, -430, 150, 430, [0.3, 0.68, 0.66]); rect(27, -404, 36, 104, [1, 1, 1]); rect(-7, -370, 104, 36, [1, 1, 1]);
+      pane(5, -130, 80, 130, 0, [0.85, 0.95, 0.94]); line([[45, -130], [45, 0]], 5, [0.85, 0.95, 0.94]); rect(-44, -150, 178, 18, [0.2, 0.52, 0.52]);
+      [150, 235, 320].forEach(a => pane(a, -124, 60, 66, 0, [0.82, 0.86, 0.9])); hedge(270, 200, 40); signBoard(75, 0, sign, 222);
+    } else if (kind === 'dentist') {
+      // a round-topped mint building with a big tooth on it
+      X.beginPath(); X.moveTo(20, 0); X.lineTo(20, -300); X.bezierCurveTo(20, -480, 340, -480, 340, -300); X.lineTo(340, 0); X.closePath(); fill([0.7, 0.88, 0.82]);
+      X.beginPath(); const cy = -362; X.moveTo(142, cy - 26); X.quadraticCurveTo(180, cy - 50, 218, cy - 26); X.quadraticCurveTo(228, cy + 8, 206, cy + 48); X.quadraticCurveTo(193, cy + 16, 180, cy + 16); X.quadraticCurveTo(167, cy + 16, 154, cy + 48); X.quadraticCurveTo(132, cy + 8, 142, cy - 26); fill([1, 1, 1]);
+      rr(140, -150, 80, 150, 40); fill(CORAL); circ(206, -72, 7); fill(GOLD); [78, 282].forEach(a => { circ(a, -120, 34); fill([0.75, 0.88, 0.95]); X.lineWidth = 7; X.strokeStyle = css([1, 1, 1]); X.stroke(); });
+      [[-6, 44], [366, 44]].forEach(([a, r]) => { rr(a - 22, -36, 44, 36, 6); fill([0.95, 0.92, 0.86]); circ(a, -62, r * 0.75); fill([0.4, 0.65, 0.42]); }); signBoard(0, 0, sign, 262);
+    } else if (kind === 'vet') {
+      // a red barn with a paw, and a kennel beside it
+      const barn = [0.76, 0.36, 0.3], cream = [1, 0.96, 0.88];
+      gable([[0, 0], [0, -260], [50, -360], [160, -420], [270, -360], [320, -260], [320, 0]], barn); X.lineWidth = 14; X.lineJoin = 'round'; X.strokeStyle = css(cream); X.beginPath(); [[-8, -254], [48, -364], [160, -426], [272, -364], [328, -254]].forEach(p => X.lineTo(p[0], p[1])); X.stroke();
+      paw(160, -326, 30, cream); rect(105, -150, 110, 150, darken(barn, 0.12)); X.lineWidth = 8; X.strokeStyle = css(cream); X.strokeRect(105, -150, 110, 150); line([[105, -150], [215, 0]], 7, cream); line([[215, -150], [105, 0]], 7, cream); [28, 240].forEach(a => pane(a, -140, 52, 58, 0, cream));
+      rect(338, -62, 74, 62, [0.8, 0.62, 0.42]); gable([[328, -62], [375, -108], [422, -62]], [0.36, 0.55, 0.62]); rr(356, -44, 38, 44, 19); fill([0.32, 0.22, 0.16]); signBoard(-20, 0, sign, 238);
+    } else if (kind === 'hair') {
+      // a tall narrow shop with a striped pole
+      rect(60, -430, 240, 430, [0.95, 0.76, 0.77]); rect(46, -446, 268, 24, [0.62, 0.44, 0.68]); [88, 200].forEach(a => pane(a, -400, 72, 76, 10)); 
+      gable([[46, -206], [314, -206], [334, -160], [26, -160]], [0.62, 0.44, 0.68]); pane(80, -140, 104, 100); rect(206, -140, 72, 140, [0.42, 0.3, 0.5]); circ(220, -66, 6); fill(GOLD);
+      X.save(); rr(334, -190, 32, 120, 14); X.clip(); rect(334, -190, 32, 120, [1, 1, 1]); for (let i = 0; i < 6; i++) line([[326, -180 + i * 34], [374, -208 + i * 34]], 11, i % 2 ? [0.36, 0.58, 0.8] : CORAL); X.restore(); [-196, -70].forEach(a => { rr(328, a, 44, 14, 6); fill([0.45, 0.47, 0.54]); });
+      // scissors in the window
+      line([[112, -58], [146, -120]], 7, [0.45, 0.47, 0.54]); line([[152, -58], [118, -120]], 7, [0.45, 0.47, 0.54]); [110, 154].forEach(a => { circ(a, -56, 10); X.lineWidth = 6; X.strokeStyle = css(CORAL); X.stroke(); }); signBoard(0, 0, sign, 296);
+    } else if (kind === 'shop') {
+      // long and low, with sliding doors, an apple on top and trolleys out the front
+      rect(-50, -230, 460, 230, [0.52, 0.74, 0.5]); rect(-50, -92, 460, 92, [0.95, 0.95, 0.92]); rect(-62, -248, 484, 24, [0.3, 0.52, 0.34]);
+      circ(163, -296, 34); fill(CORAL); circ(197, -296, 34); fill(CORAL); line([[180, -318], [188, -350]], 7, [0.45, 0.32, 0.22]); ell(206, -344, 18, 9); fill([0.4, 0.68, 0.4]);
+      pane(110, -128, 140, 128, 0, [0.3, 0.38, 0.45]); line([[180, -128], [180, 0]], 6, [0.3, 0.38, 0.45]); [-24, 40].forEach(a => pane(a, -76, 54, 50, 0, [0.3, 0.52, 0.34]));
+      [282, 322, 362].forEach(a => { X.beginPath(); X.moveTo(a - 14, -66); X.lineTo(a, -60); X.lineTo(a + 8, -26); X.lineTo(a + 50, -26); X.lineTo(a + 56, -56); X.lineTo(a, -56); X.lineWidth = 5; X.strokeStyle = css([0.5, 0.52, 0.58]); X.stroke(); [a + 14, a + 44].forEach(q => { circ(q, -8, 6); fill([0.25, 0.25, 0.28]); }); }); signBoard(0, 0, sign, 215);
+    } else if (style === 1) {
+      // a wide cottage with a verandah and a flower bed
+      rect(0, -230, 360, 230, [0.95, 0.93, 0.85]); gable([[-40, -210], [40, -330], [320, -330], [400, -210]], [0.45, 0.6, 0.52]); rect(270, -376, 40, 62, [0.72, 0.48, 0.4]);
+      rr(148, -130, 64, 130, 8); fill([0.62, 0.44, 0.68]); circ(200, -64, 6); fill(GOLD); [44, 254].forEach(a => { pane(a, -128, 62, 60); line([[a + 31, -128], [a + 31, -68]], 4, [1, 1, 1]); });
+      [-20, 116, 244, 380].forEach(a => rect(a - 6, -212, 12, 212, [1, 1, 1])); rect(-32, -214, 424, 12, [1, 1, 1]);
+      [12, 46, 80, 280, 314, 348].forEach((a, i) => { line([[a, 0], [a, -30]], 5, [0.36, 0.6, 0.38]); circ(a, -36, 12); fill([CORAL, GOLD, [0.8, 0.6, 0.82]][i % 3]); }); signBoard(0, 0, sign, 306);
+    } else if (style === 2) {
+      // tall and blue, two floors and a chimney
+      rect(250, -470, 44, 100, [0.72, 0.48, 0.4]); rect(50, -390, 260, 390, [0.62, 0.78, 0.88]); for (let i = 1; i < 10; i++) line([[50, -390 + i * 39], [310, -390 + i * 39]], 3, [0.54, 0.71, 0.82]);
+      gable([[30, -390], [180, -500], [330, -390]], [0.27, 0.36, 0.5]); [82, 214].forEach(a => pane(a, -368, 64, 66)); rr(146, -140, 68, 140, 6); fill(GOLD); circ(202, -68, 6); fill(NAVY); [70, 236].forEach(a => pane(a, -126, 54, 60)); rect(130, -156, 100, 14, [0.27, 0.36, 0.5]); hedge(10, 70, 60); hedge(350, 70, 60); signBoard(0, 0, sign, 272);
+    } else {
+      // brick, with a garage and a flat roof on one side
+      const brick = [0.8, 0.55, 0.43]; rect(-20, -290, 230, 290, brick); for (let r = 0; r < 8; r++) for (let q = 0; q < 4; q++) if ((r + q) % 2) rect(-14 + q * 56, -282 + r * 35, 40, 6, darken(brick, 0.1));
+      gable([[-46, -290], [95, -390], [236, -290]], [0.36, 0.4, 0.46]); rect(210, -190, 180, 190, [0.93, 0.89, 0.8]); rect(200, -206, 202, 20, [0.36, 0.4, 0.46]); rect(230, -140, 140, 140, [1, 1, 1]); for (let i = 1; i < 4; i++) line([[230, -140 + i * 35], [370, -140 + i * 35]], 4, [0.82, 0.84, 0.86]);
+      rr(110, -140, 68, 140, 6); fill([0.3, 0.5, 0.42]); circ(166, -68, 6); fill(GOLD); pane(16, -132, 72, 66); signBoard(-75, 0, sign, 262);
+    }
+    X.restore();
+  }
+  function building(x, base, sign, style) {
+    const kind = style === 0 ? 'house' : buildingKind(sign), hs = style == null ? houseStyle(sign) : style;
+    if (['kinder', 'clinic', 'dentist', 'vet', 'hair', 'shop'].includes(kind) || (kind === 'house' && hs)) { ownBuilding(kind, x, base, sign, hs); return; }
     if (kind === 'play') {
       rect(x, base - 300, 360, 300, [0.99, 0.86, 0.55]);
       X.beginPath(); X.moveTo(x - 30, base - 300); X.lineTo(x + 180, base - 440); X.lineTo(x + 390, base - 300); X.closePath(); fill([0.42, 0.7, 0.55]);
@@ -2132,20 +2203,6 @@ const KIDS = (() => {
       terminal(x + 100, base, 0.62);
       jet(x + 330, base - 520, 0.4, -0.25);
       signBoard(x, base, sign, 230);
-      return;
-    }
-    if (kind === 'clinic' || kind === 'dentist' || kind === 'vet') {
-      rect(x - 20, base - 330, 400, 330, [0.97, 0.98, 0.99]);
-      rect(x - 30, base - 350, 420, 24, [0.82, 0.86, 0.9]);
-      rect(x - 20, base - 120, 400, 26, [0.36, 0.62, 0.78]);
-      [[x + 10, base - 230], [x + 270, base - 230]].forEach(([wx, wy]) => { rect(wx, wy, 80, 80, [0.75, 0.88, 0.95]); X.lineWidth = 5; X.strokeStyle = css([0.82, 0.86, 0.9]); X.strokeRect(wx, wy, 80, 80); });
-      rect(x + 115, base - 200, 130, 200, [0.72, 0.86, 0.94]); line([[x + 180, base - 200], [x + 180, base]], 5, [0.82, 0.86, 0.9]); rect(x + 105, base - 212, 150, 14, [0.82, 0.86, 0.9]);
-      circ(x + 180, base - 400, 46); fill([0.3, 0.68, 0.66]);
-      if (kind === 'dentist') { X.beginPath(); const cx = x + 180, cy = base - 404; X.moveTo(cx - 24, cy - 18); X.quadraticCurveTo(cx, cy - 34, cx + 24, cy - 18); X.quadraticCurveTo(cx + 30, cy + 4, cx + 16, cy + 30); X.quadraticCurveTo(cx + 8, cy + 10, cx, cy + 10); X.quadraticCurveTo(cx - 8, cy + 10, cx - 16, cy + 30); X.quadraticCurveTo(cx - 30, cy + 4, cx - 24, cy - 18); fill([1, 1, 1]); }
-      else if (kind === 'vet') paw(x + 180, base - 398, 34, [1, 1, 1]);
-      else { rect(x + 170, base - 428, 20, 56, [1, 1, 1]); rect(x + 152, base - 410, 56, 20, [1, 1, 1]); }
-      [[x - 60, base], [x + 420, base]].forEach(([hx, hy]) => { rr(hx - 40, hy - 50, 80, 50, 25); fill([0.4, 0.65, 0.42]); });
-      signBoard(x, base, sign, 315);
       return;
     }
     if (kind === 'school') {
@@ -3559,7 +3616,7 @@ const KIDS = (() => {
     for (let i = 0; i <= n; i++) { const [px, py] = spot(i); line([[540, py + 70], [px, py + 40]], 56, [0.95, 0.88, 0.74]); }
     [[70, 800, 0.62], [1010, 780, 0.56]].forEach(([tx, ty, s]) => tree(tx, ty, s, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]));
     // home, with their favourite tops on the line
-    X.save(); X.translate(540, 800); X.scale(1.15, 1.15); building(-180, 0, nm ? nm + '\u2019s house' : 'Home'); X.restore(); hits.push({ key: 'home', x: 320, y: 290, w: 440, h: 510 });
+    X.save(); X.translate(540, 800); X.scale(1.15, 1.15); building(-180, 0, nm ? nm + '\u2019s house' : 'Home', 0); X.restore(); hits.push({ key: 'home', x: 320, y: 290, w: 440, h: 510 });
     if (o.homeDone) sticker(745, 380, 44);
     if (o.tops.length) { const a = 790, b = 1050; [a, b].forEach(px => line([[px, 850], [px, 600]], 12, [0.6, 0.45, 0.32])); line([[a, 612], [(a + b) / 2, 628], [b, 612]], 4, [0.95, 0.95, 0.95]); o.tops.slice(0, 2).forEach((q, i) => hangTop(a + 66 + i * 128, 630, q)); }
     // the family out the front
@@ -3585,8 +3642,8 @@ const KIDS = (() => {
         ell(px, py - 70, 225, 110); fill([0.96, 0.87, 0.67]); X.save(); X.beginPath(); X.ellipse(px, py - 70, 225, 110, 0, 0, 2 * PI); X.clip(); rect(px - 230, py - 190, 460, 90, [0.44, 0.73, 0.86]); ell(px, py - 100, 240, 12); fill([1, 1, 1], 0.9); X.restore();
         line([[px + 70, py - 30], [px + 90, py - 200]], 9, [0.95, 0.95, 0.93]); for (let j = 0; j < 4; j++) { X.beginPath(); X.moveTo(px + 90, py - 205); X.arc(px + 90, py - 150, 95, PI + j * PI / 4, PI + (j + 1) * PI / 4); X.closePath(); fill(j % 2 ? [1, 0.97, 0.92] : CORAL); }
         rr(px - 130, py - 60, 120, 44, 8); fill([0.36, 0.62, 0.78]); X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -260], [a, -200]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 330); X.restore();
-      } else if (p.key === 'bike' || p.type === 'park') { tree(px - 150, py, 0.62, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]); tree(px + 150, py - 20, 0.5, [0.42, 0.68, 0.42], [0.48, 0.34, 0.24]); if (p.key === 'bike') { X.save(); X.translate(px, py); X.scale(0.6, 0.6); bike(0, 0, 0, CORAL, 0); X.restore(); } else { rr(px - 95, py - 70, 190, 18, 6); fill([0.6, 0.45, 0.32]); rr(px - 95, py - 108, 190, 16, 6); fill([0.6, 0.45, 0.32]); [-75, 75].forEach(a => line([[px + a, py - 100], [px + a, py]], 12, [0.3, 0.32, 0.38])); } X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -240], [a, -150]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 300); X.restore(); }
-      else { X.save(); X.translate(px - 20, py); X.scale(0.86, 0.86); building(-180, 0, p.sign); X.restore(); }
+      } else if (p.key === 'bike' || p.type === 'park') { tree(px - 150, py, 0.62, [0.36, 0.62, 0.38], [0.48, 0.34, 0.24]); tree(px + 150, py - 20, 0.5, [0.42, 0.68, 0.42], [0.48, 0.34, 0.24]); if (p.key === 'bike') { X.save(); X.translate(px, py); X.scale(0.6, 0.6); bike(0, 0, 0, CORAL, 0); X.restore(); } else { [-70, -30].forEach(a => line([[px + a, py], [px + a, py - 150]], 9, [0.36, 0.58, 0.8])); [-30, -62, -94, -126].forEach(a => line([[px - 70, py + a], [px - 30, py + a]], 7, [0.36, 0.58, 0.8])); X.beginPath(); X.moveTo(px - 30, py - 146); X.bezierCurveTo(px + 20, py - 130, px + 40, py - 20, px + 100, py - 10); X.lineWidth = 26; X.lineCap = 'round'; X.strokeStyle = css(GOLD); X.stroke(); } X.save(); X.translate(px, py - 30); X.scale(0.8, 0.8); [-120, 120].forEach(a => line([[a, -240], [a, -150]], 12, [0.6, 0.45, 0.32])); signBoard(-180, 0, p.sign, 300); X.restore(); }
+      else { X.save(); X.translate(px - 20, py); X.scale(0.86, 0.86); building(-180, 0, p.sign, p.style); X.restore(); }
       if (p.person) person(px + 196, py + 46, 0.4, Object.assign({}, HELPER_DEF, p.person), t + i, { armR: wave(t, i), armL: [0.2, 0.1] });
       if (p.done) sticker(px + 140, py - 330, 44);
       hits.push({ key: p.key, x: px - 230, y: py - 400, w: 470, h: 460 });
