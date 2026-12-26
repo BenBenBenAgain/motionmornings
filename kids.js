@@ -977,7 +977,7 @@
   function leaveQuick(step) { S.quick = 'done'; S.reached = Math.max(S.reached || 0, step); showQuick(); go(step, true); refresh(); peek(); }
   $('#quickMore').addEventListener('click', () => { quickAll = true; quickStories(); });
   $('#quickSkip').addEventListener('click', () => { leaveQuick(0); $('#steps').scrollIntoView({ block: 'start' }); });
-  $('#quickGo').addEventListener('click', () => { S.story = fromTemplate(quickKind); leaveQuick(3); $('#fullBuilder').scrollIntoView({ block: 'start' }); play(0); });
+  $('#quickGo').addEventListener('click', () => { S.story = fromTemplate(quickKind); addFilm(); leaveQuick(3); $('#fullBuilder').scrollIntoView({ block: 'start' }); play(0); });
   $('#addVoice').addEventListener('click', () => go(2));
   // after the first film: their town, just started, and what could go in it
   function reveal() {
