@@ -155,12 +155,21 @@
     if (!Array.isArray(c.siblings)) c.siblings = c.siblingOn && c.sibling ? [c.sibling] : [];
     if (!Array.isArray(c.friends)) c.friends = [];
     if (!Array.isArray(c.pets)) c.pets = [];
+    if (!c.toy) Object.assign(c, { toy: Object.assign({}, K.TOY_DEF), toyOn: false });
     delete c.sibling; delete c.siblingOn;
   }
   function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && v.cast && v.story ? v : null; } catch (e) { return null; } }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 250); }
-  function castFor() { return { child: S.cast.child, adult: S.cast.adult, helper: S.cast.helperOn ? S.cast.helper : { name: '' }, siblings: S.cast.siblings || [], friends: S.cast.friends || [], pets: S.cast.pets || [], baby: S.cast.babyOn ? S.cast.baby : {} }; }
+  function castFor() { return { child: S.cast.child, adult: S.cast.adult, helper: S.cast.helperOn ? S.cast.helper : { name: '' }, siblings: S.cast.siblings || [], friends: S.cast.friends || [], pets: S.cast.pets || [], baby: S.cast.babyOn ? S.cast.baby : {}, toy: S.cast.toyOn ? S.cast.toy : null }; }
+  // where the favourite toy gets a mention, when a story is started with one
+  function toyLine(kind, scene) {
+    if (!S.cast.toyOn || !['doctor', 'dentist', 'plane', 'bedtime'].includes(kind)) return '';
+    return toyLines()[scene] || '';
+  }
+  function toyLines() { return { waiting: ' {toy} can wait too.', plane_seat: ' {adult} can hold {toy}.', sleep: ' Goodnight, {toy}.' }; }
+  // left out again: take those same sentences back out of the story
+  function dropToy() { const c = castFor(); c.toy = S.cast.toy; Object.values(toyLines()).forEach(l => { const w = K.names('x.' + l, c).slice(2); S.story.steps.forEach(st => { st.text = (st.text || '').replace(w, ''); }); }); }
   function fromTemplate(key) {
     const need = TEMPLATES[key].needs;
     if (need === 'sibling' && !S.cast.siblings.length) S.cast.siblings.push(Object.assign({}, K.SIB_DEF));
@@ -170,7 +179,7 @@
     const pro = s => s.replace(/\{their\}/g, boy ? 'his' : girl ? 'her' : 'their').replace(/\{they\}/g, boy ? 'he' : girl ? 'she' : 'they').replace(/\{s\}/g, boy || girl ? 's' : '').replace(/\{bigsib\}/g, boy ? 'brother' : girl ? 'sister' : 'helper').replace(/\{themself\}/g, boy ? 'himself' : girl ? 'herself' : 'themself');
     const n = s => s == null ? s : pro(K.names(s, c));
     const cap = x => x && x[0].toUpperCase() + x.slice(1);
-    return { kind: key, endScene: t.endScene || '', title: cap(n(t.title)), ending: n(t.ending), steps: t.steps.map(st => ({ id: uid(), scene: st.scene, with: st.with || '', place: n(st.place || ''), time: st.time || '', text: n(st.text), glimpse: !!st.glimpse, say: st.say ? { who: st.say.who, words: n(st.say.words) } : { who: 'child', words: '' } })) };
+    return { kind: key, endScene: t.endScene || '', title: cap(n(t.title)), ending: n(t.ending), steps: t.steps.map(st => ({ id: uid(), scene: st.scene, with: st.with || '', place: n(st.place || ''), time: st.time || '', text: n(st.text + (t.steps.find(q => q.scene === st.scene) === st ? toyLine(key, st.scene) : '')), glimpse: !!st.glimpse, say: st.say ? { who: st.say.who, words: n(st.say.words) } : { who: 'child', words: '' } })) };
   }
   // a shared link carries the cast and the story (never the recordings)
   function readShare() {
@@ -427,13 +436,16 @@
   const ageOf = L => L.years || ({ little: 4, kid: 8, teen: 13 }[L.age] || 4);
   function setAge(L, y) { L.years = y; L.age = sizeFor(y); }
   const portraits = [];
+  // the favourite toy: each kind starts in its own colour, and the story follows if it hasn't got a name yet
+  const TOYS = [['teddy', 'Teddy'], ['bunny', 'Bunny'], ['dino', 'Dinosaur'], ['blankie', 'Blankie']], TOY_COL = { teddy: '#B8804D', bunny: '#E6D3BE', dino: '#8CC77F', blankie: '#8FB8DE' };
+  function setToy(L, v) { const was = standIn('toy'); if (L.col === TOY_COL[L.type]) L.col = TOY_COL[v]; L.type = v; if (!(L.name || '').trim()) swapName(was, standIn('toy')); refresh(); drawPortraits(0); }
   const isKid = kind => kind === 'child' || kind === 'sibling' || kind === 'friend';
   // one card: a picture to tap, a name, an age for kids, the look editor, and remove or include
   function personCard({ L, kind, title, q, ph, id, on, onRemove, roleKey }) {
     const off = on && !S.cast[on], cv = el('canvas', { width: 192, height: 240, role: 'button', tabindex: '0', 'aria-label': `Change how ${(L.name || title).toLowerCase()} looks` });
     const open = () => { if (!off) openLook(L, kind, title, roleKey); };
     cv.addEventListener('click', open); cv.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-    const right = on ? el('label', { class: 'switch' }, el('input', { type: 'checkbox', id: on, checked: !!S.cast[on], onchange: e => { S.cast[on] = e.target.checked; renderCast(); refresh(); } }), 'Include')
+    const right = on ? el('label', { class: 'switch' }, el('input', { type: 'checkbox', id: on, checked: !!S.cast[on], onchange: e => { S.cast[on] = e.target.checked; if (on === 'toyOn' && !e.target.checked) dropToy(); renderCast(); refresh(); } }), 'Include')
       : onRemove ? el('button', { class: 'iconbtn', type: 'button', onclick: onRemove, 'aria-label': `Remove ${L.name || title}` }, 'Remove') : null;
     const card = el('div', { class: 'card' },
       el('div', { class: 'subhead' }, el('h3', {}, title), right),
@@ -441,7 +453,8 @@
         el('label', { class: 'q' }, q || 'Their name', el('input', { type: 'text', id: `name-${id}`, value: L.name || '', placeholder: ph, maxlength: '24', disabled: off, oninput: e => { if (roleKey) renameIn(roleKey, L.name, e.target.value); L.name = e.target.value; refresh(); } })),
         isKid(kind) ? el('label', { class: 'q' }, 'Age', el('select', { id: `age-${id}`, disabled: off, onchange: e => { setAge(L, +e.target.value); refresh(); drawPortraits(0); } }, AGES.map(a => el('option', { value: a, selected: ageOf(L) === a }, a === 16 ? '16+' : String(a))))) : null,
         kind === 'pet' ? el('label', { class: 'q' }, 'Type', el('select', { id: `type-${id}`, onchange: e => { L.type = e.target.value; refresh(); drawPortraits(0); } }, [['dog', 'Dog'], ['cat', 'Cat']].map(([v, n]) => el('option', { value: v, selected: L.type === v }, n)))) : null,
-        el('button', { class: 'linkbtn', type: 'button', onclick: open, disabled: off }, 'Change their look'))));
+        kind === 'toy' ? el('label', { class: 'q' }, 'Type', el('select', { id: `type-${id}`, disabled: off, onchange: e => setToy(L, e.target.value) }, TOYS.map(([v, n]) => el('option', { value: v, selected: L.type === v }, n)))) : null,
+        el('button', { class: 'linkbtn', type: 'button', onclick: open, disabled: off }, kind === 'toy' ? 'Change its look' : 'Change their look'))));
     if (off) card.style.opacity = '0.55';
     portraits.push([cv, L, kind]);
     return card;
@@ -454,13 +467,14 @@
       arr.forEach((L, i) => box.append(personCard({ L, kind: m.kind, title: arr.length > 1 ? `${m.one} ${i + 1}` : m.one, ph: m.ph, id: `${m.kind}${i}`, roleKey: m.kind === 'sibling' && i === 0 ? 'sibling' : null,
         onRemove: () => { arr.splice(i, 1); renderCast(); refresh(); } })));
     });
+    box.append(personCard({ L: S.cast.toy, kind: 'toy', title: 'Favourite toy', q: 'Its name', ph: 'e.g. Mr Bear', id: 'toy', on: 'toyOn', roleKey: 'toy' }));
     box.append(el('div', { class: 'card addrow' }, el('h3', {}, 'Anyone else?'), el('p', { class: 'meta' }, 'Add the people and pets in the child’s life. Friends show up as the other kids in scenes like playgroup and kinder.'),
       el('div', { class: 'row' }, MANY.map(m => el('button', { class: 'btn ghost small', type: 'button', id: `add-${m.kind}`, disabled: S.cast[m.list].length >= m.max, onclick: () => { S.cast[m.list].push(m.make()); renderCast(); refresh(); const ins = $$(`#cast input[id^="name-${m.kind}"]`); if (ins.length) ins[ins.length - 1].focus(); } }, m.add)))));
     drawPortraits(0);
   }
   // a new name flows through the story: the old name (or the stand-in) is swapped wherever it appears
   const STAND_IN = { child: 'your little one', adult: 'Mum', helper: 'a friend', baby: 'the baby' };
-  const standIn = role => role === 'adult' ? ({ m: 'Dad', f: 'Mum', x: 'their grown-up' }[sexOf(S.cast.adult)]) : role === 'sibling' ? ({ m: 'their brother', f: 'their sister', x: 'their sibling' }[sexOf(S.cast.siblings[0] || {})]) : STAND_IN[role];
+  const standIn = role => role === 'adult' ? ({ m: 'Dad', f: 'Mum', x: 'their grown-up' }[sexOf(S.cast.adult)]) : role === 'sibling' ? ({ m: 'their brother', f: 'their sister', x: 'their sibling' }[sexOf(S.cast.siblings[0] || {})]) : role === 'toy' ? K.TOY_NAMES[S.cast.toy.type] : STAND_IN[role];
   function renameIn(role, oldName, newName) {
     const from = (oldName || '').trim() || standIn(role), to = newName.trim() || standIn(role);
     swapName(from, to);
@@ -477,6 +491,7 @@
   // look editor
   const SKIN = ['#F6D7C3', '#F2CBAE', '#E8BA99', '#D6A27C', '#C98E66', '#A86F4C', '#8A5434', '#5E3A26'];
   const HAIRC = ['#1F1A17', '#3B2A20', '#6B4528', '#A47A55', '#C9A060', '#E2C27E', '#B5523A', '#9A9A9A'];
+  const TOY_COLS = ['#B8804D', '#8A5A38', '#E6D3BE', '#F2B8B5', '#D94B3F', '#F2C46F', '#8CC77F', '#8FB8DE', '#B59AD0', '#9AA3AD'];
   const CLOTH = ['#D94B3F', '#E9A23B', '#F2C46F', '#5FA88F', '#4F86C6', '#30406E', '#9B6FB5', '#F7F3EC', '#2B2B30', '#4D6E9C'];
   const COATS = ['#A14F26', '#1F1A17', '#F2E6D0', '#C9A060', '#7A6A5A', '#E2C27E', '#9A9A9A', '#5E3A26'];
   const HAIR_KID = [['mop', 'Ear length'], ['short', 'Short'], ['curly', 'Curly'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['braids', 'Braids'], ['afro', 'Afro']];
@@ -504,6 +519,7 @@
     }
     function fields() {
       const box = f.closest('.box'), top = box ? box.scrollTop : 0; f.innerHTML = '';
+      if (kind === 'toy') { f.append(el('div', { class: 'field' }, el('span', {}, 'Type'), el('div', { class: 'seg', role: 'group', 'aria-label': 'Type' }, TOYS.map(([v, n]) => el('button', { type: 'button', 'aria-pressed': String(L.type === v), onclick: () => { setToy(L, v); fields(); } }, n)))), sw('Colour', 'col', TOY_COLS)); return; }
       if (kind === 'baby') { f.append(sw('Skin tone', 'skin', SKIN), sw('Hair colour', 'hairCol', HAIRC), sw('Blanket', 'blanket', CLOTH)); return; }
       if (kind === 'pet') {
         f.append(seg('Type', 'type', [['dog', 'Dog'], ['cat', 'Cat']], true), sw('Coat colour', 'coat', COATS));

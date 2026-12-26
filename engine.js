@@ -2258,6 +2258,39 @@ const KIDS = (() => {
     [-12, 12].forEach(a => { circ(a, -72, 4); fill([0.15, 0.1, 0.08]); }); ell(-34, -6, 14, 22); fill(d); ell(34, -6, 14, 22); fill(d); ell(-20, 34, 18, 13); fill(d); ell(20, 34, 18, 13); fill(d);
     X.restore();
   }
+  // the child's favourite toy: sits with its bottom at y + 47, the same as the teddy
+  const TOY_DEF = { name: '', type: 'teddy', col: '#B8804D' };
+  const TOY_NAMES = { teddy: 'Teddy', bunny: 'Bunny', dino: 'Dino', blankie: 'Blankie' };
+  const TOY = c => c && c.toy ? Object.assign({}, TOY_DEF, c.toy) : null;
+  function toy(T, x, y, sc = 1, rot = 0) {
+    const b = C(T.col), d = darken(b, 0.14), l = b.map(v => v + (1 - v) * 0.55), ink = [0.15, 0.1, 0.08];
+    const eyes = (ex, ey, r = 4.5) => [-1, 1].forEach(sd => { circ(sd * ex, ey, r); fill(ink); });
+    X.save(); X.translate(x, y); X.rotate(rot); X.scale(sc, sc);
+    if (T.type === 'blankie') {
+      // a soft square blanket with a pale edge, a corner turned down and a few spots
+      X.save(); X.beginPath(); X.moveTo(-60, -65); X.lineTo(8, -65); X.lineTo(8, -58); X.lineTo(53, -13); X.lineTo(60, -13); X.lineTo(60, 55); X.lineTo(-60, 55); X.closePath(); X.clip();
+      rr(-52, -57, 104, 104, 20); fill(l); rr(-41, -46, 82, 82, 12); fill(b); X.restore();
+      [[-20, -22], [-22, 16], [16, 18], [0, -2]].forEach(([e, f]) => { circ(e, f, 6); fill(l); });
+      X.beginPath(); X.moveTo(8, -58); X.lineTo(53, -13); X.quadraticCurveTo(14, -10, 6, -20); X.quadraticCurveTo(0, -30, 8, -58); X.closePath(); fill(d);
+    } else if (T.type === 'dino') {
+      X.beginPath(); X.moveTo(24, 0); X.quadraticCurveTo(66, 10, 82, 40); X.quadraticCurveTo(48, 50, 14, 42); X.closePath(); fill(b);
+      [[-28, -94, -0.6], [28, -94, 0.6], [0, -106, 0]].forEach(([a, e, r]) => { X.save(); X.translate(a, e); X.rotate(r); X.beginPath(); X.moveTo(-13, 14); X.lineTo(0, -14); X.lineTo(13, 14); X.closePath(); fill(d); X.restore(); });
+      ell(0, -6, 40, 50); fill(b); ell(0, 2, 24, 34); fill(l);
+      ell(0, -68, 40, 35); fill(b); ell(0, -54, 30, 17); fill(l);
+      eyes(17, -76); [-7, 7].forEach(a => { circ(a, -60, 2.5); fill(d); });
+      X.beginPath(); X.arc(0, -56, 11, 0.2 * PI, 0.8 * PI); X.lineWidth = 3; X.lineCap = 'round'; X.strokeStyle = css(ink); X.stroke();
+      [-1, 1].forEach(sd => { ell(sd * 35, -14, 10, 15); fill(d); ell(sd * 21, 36, 19, 13); fill(d); });
+    } else {
+      const bun = T.type === 'bunny';
+      if (bun) [-1, 1].forEach(sd => { X.save(); X.translate(sd * 16, -92); X.rotate(sd * 0.2); ell(0, -30, 12, 38); fill(b); ell(0, -28, 6, 27); fill([0.95, 0.72, 0.7]); X.restore(); });
+      else [-26, 26].forEach(a => { circ(a, -88, 16); fill(b); circ(a, -88, 8); fill(d); });
+      ell(0, -10, 40, 48); fill(b); ell(0, -4, 24, 32); fill(l); circ(0, -64, 34); fill(b);
+      if (bun) { ell(0, -55, 6, 4.5); fill([0.9, 0.5, 0.5]); line([[0, -52], [0, -45]], 3, ink); } else { ell(0, -54, 16, 11); fill(l); circ(0, -58, 5); fill(ink); }
+      eyes(13, -70);
+      [-1, 1].forEach(sd => { ell(sd * 34, -6, 14, 22); fill(d); ell(sd * 20, 34, 18, 13); fill(d); });
+    }
+    X.restore();
+  }
   function truck(x, y, sc = 1) {
     X.save(); X.translate(x, y); X.scale(sc, sc);
     rr(-70, -50, 90, 50, 8); fill(CORAL); rr(20, -64, 52, 64, 8); fill(GOLD); rr(30, -56, 30, 24, 4); fill([0.82, 0.92, 0.98]);
@@ -2463,10 +2496,11 @@ const KIDS = (() => {
     const Z = 1.4, zp = ([x, y]) => [540 + (x - 540) * Z, 1760 + (y - 1760) * Z];
     X.save(); X.translate(540, 1760); X.scale(Z, Z); X.translate(-540, -1760);
     [ax, kx, 930].forEach(x => planeSeat(x, seatY));
-    seated(outOfChair(AD(c)), ax, seatY, 1, t, o.adultArms || { armR: [0.2, 0.3], armL: [0.2, 0.3] });
+    seated(outOfChair(AD(c)), ax, seatY, 1, t, TOY(c) ? { armL: reach(ax, seatY + 262, 1, 1, -1, ax - 40, seatY - 50, 1), armR: reach(ax, seatY + 262, 1, 1, 1, ax + 40, seatY - 50, 1) } : o.adultArms || { armR: [0.2, 0.3], armL: [0.2, 0.3] });
     const h = seatKid(k, kx, seatY, t, Object.assign({ s: 1.25 }, o.kidArms ? o.kidArms(kx, ky, sk) : { armL: [0.25, 0.3], armR: [0.25, 0.3] }));
     seatbelt(kx, seatY - 40 * sk, sk, o.shut == null ? 1 : o.shut);
     seatbelt(ax, seatY - 40, 1, 1);
+    const ty = TOY(c); if (ty) { toy(ty, ax, seatY - 54, 1); [-1, 1].forEach(sd => { circ(ax + sd * 40, seatY - 50, 19); fill(AD(c).skin); }); }
     [450, 770].forEach(x => armrest(x, seatY));
     if (o.extra) o.extra(kx, ky, sk, k);
     X.restore();
@@ -2881,6 +2915,7 @@ const KIDS = (() => {
       const sk = ks(k), [hx] = kidHeadAt(k, 420, 1500 + 262 * sk);
       seatKid(k, 420, 1500, t, { armL: reach(420, 1500 + 262 * sk, sk, 1, -1, 400, 1440, -1), armR: reach(420, 1500 + 262 * sk, sk, 1, 1, 450, 1440, -1) });
       rr(372, 1400, 96, 70, 6); fill(CORAL); rect(420, 1404, 3, 62, [1, 1, 1], 0.7);
+      const ty = TOY(c); if (ty) toy(ty, 640, 1436, 1.2);
       return { adult: [180, 1500 - 330], child: kidTop(k, 420, 1500 + 262 * sk) };
     } },
     checkup: { label: 'The doctor checks them', helper: true, fn(c, t) {
@@ -2911,7 +2946,14 @@ const KIDS = (() => {
     sticker: { label: 'All done, a sticker!', helper: true, fn(c, t) {
       clinic(t, false); const k = KID(c), ad = AD(c), hp = HP(c), pro = c._pro === 'apron' ? apron(hp) : coat(hp), kx = 520, ky = 1720, sk = ks(k);
       person(220, ky, 1, ad, t, clap(220, ky, 1, 1, t));
-      drawKid(k, kx, ky, t, { armL: wave(t), armR: [0.3, 0.2] });
+      const ty = TOY(c), lap = [kx + 24 * sk, ky - 196 * sk];
+      const hk = drawKid(k, kx, ky, t, { armL: wave(t), armR: ty && k.chair ? reach(kx, ky, sk, 1, 1, lap[0] + 40 * sk, lap[1] + 4 * sk) : [0.3, 0.2] });
+      // the favourite toy hangs from their hand by its paw, or sits in their lap in a wheelchair
+      if (ty) {
+        const q = 1.5 * sk, r = -0.12, [px, py] = ty.type === 'blankie' ? [-44, -48] : [-38, -14];
+        if (k.chair) { toy(ty, lap[0], lap[1], sk); circ(hk.R[0], hk.R[1], 20 * sk); fill(k.skin); }
+        else { toy(ty, hk.R[0] - q * (px * Math.cos(r) - py * Math.sin(r)), hk.R[1] - q * (px * Math.sin(r) + py * Math.cos(r)), q, r); circ(hk.R[0], hk.R[1], 22 * sk); fill(k.skin); }
+      }
       sticker(kx + 4, ky - 330 * sk, 26 * sk / 0.46);
       person(820, ky, 1, pro, t + 1, { flip: -1, armR: [2.4, 2.9 + 0.3 * Math.sin(t * 5)] });
       if (t > 0.8) hearts(kx, 1200, t, 2);
@@ -3291,7 +3333,7 @@ const KIDS = (() => {
       const k = KID(c), ad = AD(c), dim = ease(clamp((t - 2.2) / 1.2));
       bed(160, 1470, 560, k, t);
       if (hasPet(c)) pet(PETS(c), 560, 1760, 0.55, t * 0.3, { flip: -1, tongue: false });
-      teddy(270, 1460, 0.5, -0.4);
+      const ty = TOY(c); if (ty) toy(ty, 390, 1478, 0.72, -0.15); else teddy(270, 1460, 0.5, -0.4);
       const q = ease(clamp((t - 0.6) / 1.8)), ax = lerp(820, 1000, q);
       person(ax, 1720, 0.95, ad, t, { flip: -1, walk: q > 0 && q < 1 ? 1 : 0, armR: wave(t) });
       rect(0, 0, W, H, [0.08, 0.08, 0.2], 0.45 * dim);
@@ -3392,7 +3434,7 @@ const KIDS = (() => {
     const fn0 = ((c.friends && c.friends[0] && c.friends[0].name) || '').trim() || 'their friend';
     // the family's first dog or cat, by name if it has one; a dog when there's no pet in the cast
     const P0 = PETS(c).pets[0], pcat = P0 && P0.type === 'cat', pn = ((P0 && P0.name) || '').trim() || (pcat ? 'the cat' : 'the dog');
-    text = String(text || '').replace(/\{sibling\}/g, sn).replace(/\{baby\}/g, bn).replace(/\{friend\}/g, fn0).replace(/\{pet\}/g, pn).replace(/\{petgear\}/g, pcat ? 'in a carrier' : 'on a lead');
+    text = String(text || '').replace(/\{sibling\}/g, sn).replace(/\{baby\}/g, bn).replace(/\{friend\}/g, fn0).replace(/\{pet\}/g, pn).replace(/\{petgear\}/g, pcat ? 'in a carrier' : 'on a lead').replace(/\{toy\}/g, TOY(c) ? (TOY(c).name || '').trim() || TOY_NAMES[TOY(c).type] : 'Teddy');
     // before names are typed in, stand-ins that still read naturally: "your little one", or "Little One" in a title
     const raw = String(text || ''), isTitle = !/[.!?]\s*$/.test(raw.trim()) && /\{child\}/.test(raw) && /\b[A-Z][a-z]+\b.*\b[A-Z][a-z]+\b/.test(raw.replace(/\{[a-z]+\}/g, ''));
     const kn = (KID(c).name || '').trim() || (isTitle ? 'Little One' : 'your little one'), an = (AD(c).name || '').trim() || ({ m: 'Dad', f: 'Mum', x: 'their grown-up' }[sx(AD(c))]), hn = (HP(c).name || '').trim() || 'a friend';
@@ -3475,6 +3517,7 @@ const KIDS = (() => {
     ell(w / 2, h - 34, w * 0.26, 14); fill([0.25, 0.3, 0.38], 0.16);
     const wv = { armR: [0.3 + 0.1 * Math.sin(t * 2), 0.25], armL: [0.2, 0.1] };
     if (kind === 'baby') { const b = Object.assign({}, BABY_DEF, look), sc = (h - 30) / 160; baby(w / 2, h * 0.5 + 6 * sc, sc, b, t); X.restore(); return; }
+    if (kind === 'toy') { toy(Object.assign({}, TOY_DEF, look), w / 2, h - 34 - 47 * h / 240, h / 240, 0.04 * Math.sin(t * 2)); X.restore(); return; }
     if (kind === 'sibling') look = Object.assign({}, SIB_DEF, look), kind = 'child';
     if (kind === 'friend') look = Object.assign({}, FRIEND_DEF, look), kind = 'child';
     if (kind === 'pet') { X.restore(); portrait(ctx, Object.assign({ type: 'dog', coat: '#A14F26', ears: 'floppy' }, look), t, w, h, 'pet'); return; }
@@ -3508,7 +3551,7 @@ const KIDS = (() => {
       { id: 'e3', scene: 'checkup', text: 'Dr Lee listens to Theo\u2019s heart and looks in his ears.', say: { who: 'helper', words: 'Hello Theo!' } },
       { id: 'e4', scene: 'needle', text: 'Sometimes Theo needs a quick needle. He holds Dad\u2019s hand and takes a big breath.' },
       { id: 'e5', scene: 'sticker', text: 'Then it\u2019s all done! Theo might get a sticker.', say: { who: 'child', words: 'I did it!' } }] } } };
-  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
+  return { SC, PICK, PLACES, SIB_DEF, BABY_DEF, FRIEND_DEF, TOY_DEF, TOY_NAMES, timeline, frame, still, portraitOf, names, parseTime, KID_DEF, ADULT_DEF, HELPER_DEF, stepLen, DEMOS };
 })();
 return { W, H, SCENES, portrait, homeWorld, openingText, closingText, DEFAULT_KID, petsOf, PICKABLE, WORLDS: Object.keys(WORLDS), DEFAULT_ME, DEFAULT_PARTNER, timeline, render, drawScene, fillText, petName, KIDS };
 })();
