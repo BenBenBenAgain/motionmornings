@@ -1651,7 +1651,8 @@ function hikeScene(c, t, p) {
   [[150, 1720, 46], [880, 1760, 60], [760, 1660, 30]].forEach(([rx, ry, r]) => { ell(rx, ry, r * 1.4, r); fill([0.6, 0.58, 0.55]); ell(rx - r * 0.3, ry - r * 0.4, r * 0.6, r * 0.3); fill([1, 1, 1], 0.2); });
   const [x, m] = walkX(p, 300, 470, 0, 0.9), L = ME(c), s = 1, packC = [0.85, 0.42, 0.3];
   const ss = s * ({ short: 0.92, tall: 1.08 }[L.height] || 1), bw = ({ slim: 0.86, big: 1.26 }[L.build] || 1), y = 1700;
-  const W2 = (lx, ly) => [x + lx * ss * bw, y + ly * ss];
+  // in a wheelchair the body sits 92 lower, so the pack and its straps sit lower with it
+  const D = L.chair ? 92 : 0, W2 = (lx, ly) => [x + lx * ss * bw, y + (ly + D) * ss];
   const [px0, py0] = W2(-102, -500); rr(px0, py0, 204 * ss * bw, 280 * ss, 40 * ss); fill(packC); const [tx0, ty0] = W2(-80, -520); rr(tx0, ty0, 160 * ss * bw, 50 * ss, 20 * ss); fill(darken(packC, 0.2));
   if (ptJoins(c)) person(x - 265, y - 40, 0.9, PT(c), t, { walk: m ? 1 : 0, speed: 9.5 });
   const h = person(x, y, s, L, t, { walk: m ? 1 : 0, armR: [0.3 + 0.15 * Math.sin(t * 7), 0.25] });
